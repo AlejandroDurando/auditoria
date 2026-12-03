@@ -218,7 +218,13 @@ export function PdfScrollViewer({ base64, fileName, pagina, validacion, resaltad
             const hoja = r.cajas.find(c => !c.secundaria)?.hoja ?? r.cajas[0]?.hoja ?? r.hojas[0];
             const aca = archivoDe(r) === fileName;
             const donde = hoja ? `${aca ? '' : `${archivoDe(r).replace(/\.pdf$/i, '')} · `}hoja ${hoja}` : '';
-            const nota = r.estado === 'no_leido' ? 'no se leyó'
+            // 'buscado': el lector no leyo el dato en la factura; el valor es
+            // el del SAP y se muestra donde figura (o que no figura).
+            const nota = r.buscado
+              ? (r.estado === 'ubicado'
+                  ? `no se leyó: es el del SAP, que figura en ${donde}${r.sin_rotulo ? ' (sin el rótulo del total)' : ''}`
+                  : 'no se leyó: es el del SAP y no se ubicó en la factura')
+              : r.estado === 'no_leido' ? 'no se leyó'
               : r.estado === 'no_ubicado' ? 'sin ubicar en la hoja' : donde;
             const origen = r.ia ? ' · IA' : r.debil ? ' · lectura débil' : '';
             const puedeIr = !!hoja && (aca || !!onIrA);
@@ -232,7 +238,8 @@ export function PdfScrollViewer({ base64, fileName, pagina, validacion, resaltad
                   if (aca) { const y = alturaEn(hoja, [r]); objetivoRef.current = { n: hoja, y }; irAHoja(hoja, y); }
                   else onIrA?.(archivoDe(r), hoja);
                 }}
-                title={r.estado === 'ubicado' ? `Ir a ${aca ? `la hoja ${hoja}` : `${archivoDe(r).replace(/\.pdf$/i, '')}, hoja ${hoja}`}`
+                title={r.buscado ? 'El lector no leyó este dato en la factura: buscó en ella el valor que registra SAP. Mirá que esté donde corresponde (el total, el número del comprobante).'
+                  : r.estado === 'ubicado' ? `Ir a ${aca ? `la hoja ${hoja}` : `${archivoDe(r).replace(/\.pdf$/i, '')}, hoja ${hoja}`}`
                   : r.estado === 'no_ubicado' ? 'El lector leyó este valor, pero no se encontró escrito así en la hoja'
                   : 'El lector no leyó este dato'}
                 className={`flex items-center gap-1.5 px-2 py-1 rounded-[0.375rem] border bg-transparent text-xs text-slate-700 cursor-pointer hover:bg-hundida-2 disabled:cursor-default outline-none ${r.difiere ? 'border-rose-400' : 'border-slate-200'}`}
@@ -243,7 +250,7 @@ export function PdfScrollViewer({ base64, fileName, pagina, validacion, resaltad
                 <span className="font-medium">{r.dato}</span>
                 {r.valor && <span className="font-mono">{r.valor}</span>}
                 {r.difiere && <span className="font-medium text-rose-600">≠ distinto</span>}
-                <span className="text-slate-400">{nota}{origen}</span>
+                <span className={r.buscado ? 'text-amber-600' : 'text-slate-400'}>{nota}{origen}</span>
               </button>
             );
           })}

@@ -51,6 +51,12 @@ export interface Resaltado {
   /** No es igual al otro dato de la validacion (codigo del Libro distinto del
    *  del PIMyS). Aviso del visor: el estado lo da la validacion. */
   difiere?: boolean;
+  /** Dato de la factura que el lector NO leyo: 'valor' es el del SAP, que la
+   *  validacion busco en el texto de la factura (verificar buscando). */
+  buscado?: boolean;
+  /** El valor buscado figura en la factura, pero no junto al rotulo del dato
+   *  (puede ser un subtotal o una cuota). */
+  sin_rotulo?: boolean;
 }
 /** Por validacion ('V1', 'V6', ...). */
 export type ResaltadosPdf = Record<string, Resaltado[]>;

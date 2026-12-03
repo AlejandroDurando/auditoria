@@ -1482,7 +1482,7 @@ export default function App() {
           )}
         </header>
 
-        <div className={cn(activeTab === 'Rapida' ? "flex-1 flex flex-col overflow-hidden" : "px-4 sm:px-8 pt-6 pb-14 max-w-[73.75rem] w-full")}>
+        <div className={cn(activeTab === 'Rapida' ? "flex-1 flex flex-col overflow-hidden" : "px-4 sm:px-8 pt-6 pb-14 max-w-[73.75rem] w-full mx-auto")}>
           {activeTab === 'Dashboard' && (
             <>
               <div className="flex flex-wrap gap-x-[1.375rem] border-b border-linea mb-5 select-none">

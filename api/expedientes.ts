@@ -12,7 +12,8 @@
 //                                               (token de solo lectura)
 //
 // GET /api/expedientes            -> { expedientes }
-// GET /api/expedientes?pdf=<clave> -> { url } firmada, vence en PDF_VENCE segundos
+// GET /api/expedientes?pdf=<clave> -> { url } firmada, vence en PDF_VENCE segundos,
+//                                     y { resaltados } del PDF si el lector los subio
 // GET /api/expedientes?catalogo=1 -> catalogo de matriculas (Matriculador)
 // GET /api/expedientes?catalogo=guia -> guia telefonica interna
 
@@ -31,6 +32,23 @@ export interface ArchivoPdf {
    *  para abrir el PDF en la hoja que usa cada validacion. */
   hojas?: Record<string, number>;
 }
+
+/** Donde esta en el PDF un dato que uso una validacion (resaltados.py del
+ *  lector, '<carpeta>/resaltados.json' en R2). Las cajas van en fracciones
+ *  del ancho y alto de la hoja. */
+export interface Resaltado {
+  dato: string;
+  valor: string;
+  /** 'ubicado' | 'no_ubicado' (se leyo pero no aparece en la hoja) | 'no_leido' */
+  estado: string;
+  /** Hojas del documento del que sale el dato (1, 2, ...). */
+  hojas: number[];
+  cajas: Array<{ hoja: number; caja: [number, number, number, number]; secundaria?: boolean }>;
+  ia?: boolean;
+  debil?: boolean;
+}
+/** Por validacion ('V1', 'V6', ...). */
+export type ResaltadosPdf = Record<string, Resaltado[]>;
 
 export interface ExpedienteLector {
   id: string;
@@ -489,6 +507,18 @@ async function urlFirmada(clave: string): Promise<string | null> {
   return firmado.url;
 }
 
+/** Resaltados de un PDF ('FF N° 397 Suc Oeste/Pago.pdf'): los del archivo
+ *  dentro de '<carpeta>/resaltados.json'. Sin ese objeto, undefined. */
+async function leerResaltados(clave: string): Promise<ResaltadosPdf | undefined> {
+  const cfg = r2();
+  if (!cfg) return undefined;
+  const corte = clave.indexOf('/');
+  const r = await cfg.cliente.fetch(`${cfg.base}/${rutaR2(`${clave.slice(0, corte)}/resaltados.json`)}`);
+  if (!r.ok) return undefined;
+  const datos = await r.json() as { archivos?: Record<string, ResaltadosPdf> };
+  return datos.archivos?.[clave.slice(corte + 1)];
+}
+
 // ─── Catálogos (Matriculador y guía telefónica) ───────────────────────────────
 // Los arma y los sube a R2 el lector (matriculas.py, guia.py): este repo es
 // publico y esos datos no van aca. Se devuelven enteros y la busqueda se hace
@@ -555,12 +585,15 @@ export default async function handler(req: any, res: any) {
       res.status(400).json({ error: 'Archivo no valido.' });
       return;
     }
-    const url = await urlFirmada(pdf);
+    const [url, resaltados] = await Promise.all([
+      urlFirmada(pdf),
+      leerResaltados(pdf).catch(e => { console.error(e); return undefined; }),
+    ]);
     if (!url) {
       res.status(500).json({ error: 'Falta configurar R2.' });
       return;
     }
-    res.status(200).json({ url, vence: PDF_VENCE });
+    res.status(200).json({ url, vence: PDF_VENCE, resaltados });
     return;
   }
   try {

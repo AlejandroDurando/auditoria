@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { ZoomIn, ZoomOut, RotateCcw, AlertTriangle, Loader2 } from 'lucide-react';
+import type { Resaltado } from '../../api/expedientes';
 
 declare global {
   interface Window {
@@ -13,10 +14,18 @@ interface Props {
   /** Hoja en la que se abre (1, 2, ...). 'vez' cambia en cada pedido, para
    *  volver a ella aunque sea la misma hoja del mismo PDF. */
   pagina?: { n: number; vez: number };
+  /** Validacion cuyo ojo abrio el PDF ('V1') y donde estan sus datos en las
+   *  hojas (resaltados.py del lector): se pintan en amarillo. */
+  validacion?: string;
+  resaltados?: Resaltado[];
 }
 
-function PageCanvas({ pdf, pageNum, scale, onRendered }: {
+/** Una caja de un dato sobre su hoja, en fracciones del ancho y el alto. */
+interface Marca { dato: string; valor: string; caja: [number, number, number, number]; secundaria?: boolean }
+
+function PageCanvas({ pdf, pageNum, scale, onRendered, marcas }: {
   key?: number; pdf: any; pageNum: number; scale: number; onRendered?: (n: number) => void;
+  marcas?: Marca[];
 }) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const renderTaskRef = useRef<any>(null);
@@ -60,13 +69,32 @@ function PageCanvas({ pdf, pageNum, scale, onRendered }: {
   }, [pdf, pageNum, scale]);
 
   return (
-    <div data-pagina={pageNum} className="bg-superficie rounded-[0.375rem] shadow-md border border-slate-200 overflow-hidden shrink-0">
+    <div data-pagina={pageNum} className="relative bg-superficie rounded-[0.375rem] shadow-md border border-slate-200 overflow-hidden shrink-0">
       <canvas ref={canvasRef} className="block" />
+      {/* Lo que leyo el lector: amarillo fuerte donde el dato lleva su rotulo
+          (o no hay otro), suave donde el mismo valor se repite en la hoja. */}
+      {marcas?.map((m, i) => {
+        const [x0, y0, x1, y1] = m.caja;
+        return (
+          <div
+            key={i}
+            title={`${m.dato}: ${m.valor}${m.secundaria ? ' (el mismo valor, en otro lugar de la hoja)' : ''}`}
+            className="absolute rounded-[2px]"
+            style={{
+              left: `calc(${x0 * 100}% - 3px)`, top: `calc(${y0 * 100}% - 2px)`,
+              width: `calc(${(x1 - x0) * 100}% + 6px)`, height: `calc(${(y1 - y0) * 100}% + 4px)`,
+              background: m.secundaria ? 'rgba(255, 235, 59, 0.28)' : 'rgba(255, 235, 59, 0.75)',
+              outline: m.secundaria ? 'none' : '1.5px solid rgba(217, 119, 6, 0.85)',
+              mixBlendMode: 'multiply',
+            }}
+          />
+        );
+      })}
     </div>
   );
 }
 
-export function PdfScrollViewer({ base64, fileName, pagina }: Props) {
+export function PdfScrollViewer({ base64, fileName, pagina, validacion, resaltados }: Props) {
   const [pdf, setPdf] = useState<any>(null);
   // Ir a la hoja pedida. Las hojas se dibujan de a una y cambian de alto al
   // dibujarse: se vuelve a ubicar cada vez que termina una anterior o la
@@ -162,6 +190,39 @@ export function PdfScrollViewer({ base64, fileName, pagina }: Props) {
         )}
       </div>
 
+      {/* Datos de la validacion: cual leyo el lector y en que hoja esta.
+          Tocar uno lleva a su hoja. */}
+      {resaltados && resaltados.length > 0 && (
+        <div className="flex flex-wrap items-center gap-1.5 px-4 py-2 border-b border-slate-200 bg-superficie shrink-0">
+          {validacion && <span className="text-xs font-semibold text-slate-500 font-mono">{validacion}</span>}
+          {resaltados.map((r, i) => {
+            const hoja = r.cajas.find(c => !c.secundaria)?.hoja ?? r.cajas[0]?.hoja ?? r.hojas[0];
+            const nota = r.estado === 'no_leido' ? 'no se leyó'
+              : r.estado === 'no_ubicado' ? 'sin ubicar en la hoja' : hoja ? `hoja ${hoja}` : '';
+            const origen = r.ia ? ' · IA' : r.debil ? ' · lectura débil' : '';
+            return (
+              <button
+                key={i}
+                type="button"
+                disabled={!hoja}
+                onClick={() => { if (hoja) { objetivoRef.current = hoja; irAHoja(hoja); } }}
+                title={r.estado === 'ubicado' ? `Ir a la hoja ${hoja}`
+                  : r.estado === 'no_ubicado' ? 'El lector leyó este valor, pero no se encontró escrito así en la hoja'
+                  : 'El lector no leyó este dato'}
+                className="flex items-center gap-1.5 px-2 py-1 rounded-[0.375rem] border border-slate-200 bg-transparent text-xs text-slate-700 cursor-pointer hover:bg-hundida-2 disabled:cursor-default outline-none"
+              >
+                <span aria-hidden="true" className="w-2 h-2 rounded-[2px] shrink-0"
+                  style={{ background: r.estado === 'ubicado' ? 'rgb(250, 204, 21)' : 'transparent',
+                           border: r.estado === 'ubicado' ? '1px solid rgb(202, 138, 4)' : '1px dashed rgb(148, 163, 184)' }} />
+                <span className="font-medium">{r.dato}</span>
+                {r.valor && <span className="font-mono">{r.valor}</span>}
+                <span className="text-slate-400">{nota}{origen}</span>
+              </button>
+            );
+          })}
+        </div>
+      )}
+
       {/* Scrollable pages */}
       <div ref={contenedorRef} onWheel={soltar} onTouchMove={soltar} onMouseDown={soltar}
         className="relative flex-1 overflow-y-auto p-4 flex flex-col items-center gap-4">
@@ -178,7 +239,9 @@ export function PdfScrollViewer({ base64, fileName, pagina }: Props) {
           </div>
         )}
         {pdf && Array.from({ length: totalPages }, (_, i) => i + 1).map(pageNum => (
-          <PageCanvas key={pageNum} pdf={pdf} pageNum={pageNum} scale={scale} onRendered={alDibujar} />
+          <PageCanvas key={pageNum} pdf={pdf} pageNum={pageNum} scale={scale} onRendered={alDibujar}
+            marcas={resaltados?.flatMap(r => r.cajas.filter(c => c.hoja === pageNum)
+              .map(c => ({ dato: r.dato, valor: r.valor, caja: c.caja, secundaria: c.secundaria })))} />
         ))}
       </div>
     </div>

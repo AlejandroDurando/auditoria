@@ -1,7 +1,7 @@
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { ArrowLeft, ChevronDown, ChevronRight, Download, ExternalLink, FileSpreadsheet, FileText, ListFilter, Loader2, RefreshCw, X } from 'lucide-react';
 import { cn, formatCurrency } from '../lib/utils';
-import type { ArchivoPdf, ExpedienteLector } from '../../api/expedientes';
+import type { ArchivoPdf, ExpedienteLector, ResaltadosPdf } from '../../api/expedientes';
 import { ResultadosExpediente } from './ResultadosExpediente';
 import { PdfScrollViewer } from './PdfScrollViewer';
 import { datosRevisivaLector, descargarRevisiva } from '../lib/revisiva';
@@ -33,17 +33,21 @@ function aBase64(buffer: ArrayBuffer): string {
 
 // Visor del PDF guardado en R2: la API devuelve una URL firmada que vence en
 // minutos y el PDF se descarga directo del bucket.
-function VisorPdf({ archivo, clave, onCerrar, ancho, onAncho, pagina }: {
+function VisorPdf({ archivo, clave, onCerrar, ancho, onAncho, pagina, validacion }: {
   archivo: ArchivoPdf; clave: string; onCerrar: () => void; ancho: number; onAncho: (px: number) => void;
   pagina?: { n: number; vez: number };
+  /** Validacion cuyo ojo abrio el PDF ('v1'): se resaltan sus datos. */
+  validacion?: string;
 }) {
   const [base64, setBase64] = useState<string | null>(null);
+  const [resaltados, setResaltados] = useState<ResaltadosPdf | undefined>(undefined);
   const [url, setUrl] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     let activo = true;
     setBase64(null);
+    setResaltados(undefined);
     setError(null);
     (async () => {
       try {
@@ -55,7 +59,7 @@ function VisorPdf({ archivo, clave, onCerrar, ancho, onAncho, pagina }: {
         const pdf = await fetch(datos.url);
         if (!pdf.ok) throw new Error(`No se pudo descargar el PDF (${pdf.status}).`);
         const b64 = aBase64(await pdf.arrayBuffer());
-        if (activo) { setUrl(datos.url); setBase64(b64); }
+        if (activo) { setUrl(datos.url); setResaltados(datos.resaltados); setBase64(b64); }
       } catch (e) {
         if (activo) setError(e instanceof Error ? e.message : 'No se pudo abrir el PDF.');
       }
@@ -106,7 +110,8 @@ function VisorPdf({ archivo, clave, onCerrar, ancho, onAncho, pagina }: {
           {error ? (
             <div className="p-6 text-sm text-error">{error}</div>
           ) : base64 ? (
-            <PdfScrollViewer base64={base64} fileName={archivo.nombre} pagina={pagina} />
+            <PdfScrollViewer base64={base64} fileName={archivo.nombre} pagina={pagina}
+              validacion={validacion?.toUpperCase()} resaltados={resaltados?.[(validacion || '').toUpperCase()]} />
           ) : (
             <div className="p-6 text-sm text-tenue flex items-center gap-2">
               <Loader2 className="w-4 h-4 animate-spin" /> Abriendo el PDF…
@@ -246,9 +251,11 @@ export function ExpedientesLector({ onPlanillaControl }: { onPlanillaControl?: (
   const [expandedPayment, setExpandedPayment] = useState<number | null>(null);
   const [pdfAbierto, setPdfAbiertoCrudo] = useState<ArchivoPdf | null>(null);
   const [paginaPdf, setPaginaPdf] = useState<{ n: number; vez: number } | undefined>(undefined);
-  const setPdfAbierto = (a: ArchivoPdf | null, n = 1) => {
+  const [validacionPdf, setValidacionPdf] = useState<string | undefined>(undefined);
+  const setPdfAbierto = (a: ArchivoPdf | null, n = 1, validacion?: string) => {
     setPdfAbiertoCrudo(a);
     setPaginaPdf(a ? { n, vez: Date.now() } : undefined);
+    setValidacionPdf(a ? validacion : undefined);
   };
   // Con el PDF abierto, la auditoria se angosta hasta el borde del panel
   // (48% derecho de la pantalla) para seguir viendose y scrolleando.
@@ -389,9 +396,9 @@ export function ExpedientesLector({ onPlanillaControl }: { onPlanillaControl?: (
             )}
           </>}
           onViewPdf={actual.archivos.length ? (idx, _pag, validacion) =>
-            setPdfAbierto(actual.archivos[idx] || null, hojaDe(actual.archivos[idx], validacion)) : undefined}
+            setPdfAbierto(actual.archivos[idx] || null, hojaDe(actual.archivos[idx], validacion), validacion) : undefined}
         />
-        {pdfAbierto && <VisorPdf archivo={pdfAbierto} clave={clave} onCerrar={() => setPdfAbierto(null)} ancho={anchoPdf} onAncho={setAnchoPdf} pagina={paginaPdf} />}
+        {pdfAbierto && <VisorPdf archivo={pdfAbierto} clave={clave} onCerrar={() => setPdfAbierto(null)} ancho={anchoPdf} onAncho={setAnchoPdf} pagina={paginaPdf} validacion={validacionPdf} />}
       </div>
     );
   }

@@ -43,15 +43,28 @@ function VisorPdf({ archivo, clave, onCerrar, ancho, onAncho, pagina, validacion
   const [resaltados, setResaltados] = useState<ResaltadosPdf | undefined>(undefined);
   const [url, setUrl] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  // Otro PDF del expediente abierto desde la tira de datos (el Libro Diario,
+  // para comparar el codigo): se muestra en el mismo panel, con los datos de
+  // la validacion del pago, y desde la tira se vuelve al pago.
+  const [otro, setOtro] = useState<string | null>(null);
+  const [paginaTira, setPaginaTira] = useState<{ n: number; vez: number } | undefined>(undefined);
+  useEffect(() => { setOtro(null); setPaginaTira(undefined); }, [archivo.clave, pagina?.vez]);
+  useEffect(() => { setResaltados(undefined); }, [archivo.clave]);
+  const carpeta = archivo.clave.slice(0, archivo.clave.indexOf('/'));
+  const mostrado = otro && otro !== archivo.nombre ? { nombre: otro, clave: `${carpeta}/${otro}` } : archivo;
+  // PDF ya bajados en este panel: ir y volver entre el pago y el Libro no
+  // los descarga de nuevo.
+  const bajados = useRef(new Map<string, { b64: string; url: string }>());
 
   useEffect(() => {
     let activo = true;
-    setBase64(null);
-    setResaltados(undefined);
     setError(null);
+    const listo = bajados.current.get(mostrado.clave);
+    if (listo) { setUrl(listo.url); setBase64(listo.b64); return; }
+    setBase64(null);
     (async () => {
       try {
-        const r = await fetch(`/api/expedientes?pdf=${encodeURIComponent(archivo.clave)}`, {
+        const r = await fetch(`/api/expedientes?pdf=${encodeURIComponent(mostrado.clave)}`, {
           headers: { 'x-lector-key': clave },
         });
         const datos = await r.json().catch(() => ({}));
@@ -59,13 +72,18 @@ function VisorPdf({ archivo, clave, onCerrar, ancho, onAncho, pagina, validacion
         const pdf = await fetch(datos.url);
         if (!pdf.ok) throw new Error(`No se pudo descargar el PDF (${pdf.status}).`);
         const b64 = aBase64(await pdf.arrayBuffer());
-        if (activo) { setUrl(datos.url); setResaltados(datos.resaltados); setBase64(b64); }
+        bajados.current.set(mostrado.clave, { b64, url: datos.url });
+        if (activo) {
+          setUrl(datos.url);
+          if (mostrado.clave === archivo.clave) setResaltados(datos.resaltados);
+          setBase64(b64);
+        }
       } catch (e) {
         if (activo) setError(e instanceof Error ? e.message : 'No se pudo abrir el PDF.');
       }
     })();
     return () => { activo = false; };
-  }, [archivo.clave, clave]);
+  }, [mostrado.clave, clave]);
 
   return (
     // Panel fijo a la derecha, sin fondo que bloquee: la auditoria sigue
@@ -93,7 +111,7 @@ function VisorPdf({ archivo, clave, onCerrar, ancho, onAncho, pagina, validacion
       />
       <div className="h-full w-full bg-superficie flotante flex flex-col">
         <div className="flex items-center justify-between gap-3 h-11 pl-3.5 pr-2 border-b border-linea shrink-0">
-          <span className="text-sm font-medium text-tinta truncate">{archivo.nombre.replace(/\.pdf$/i, '')}</span>
+          <span className="text-sm font-medium text-tinta truncate">{mostrado.nombre.replace(/\.pdf$/i, '')}</span>
           <div className="flex items-center gap-0.5 shrink-0">
             {url && (
               <a href={url} target="_blank" rel="noopener noreferrer" title="Abrir en una pestaña nueva" aria-label="Abrir en una pestaña nueva"
@@ -110,8 +128,10 @@ function VisorPdf({ archivo, clave, onCerrar, ancho, onAncho, pagina, validacion
           {error ? (
             <div className="p-6 text-sm text-error">{error}</div>
           ) : base64 ? (
-            <PdfScrollViewer base64={base64} fileName={archivo.nombre} pagina={pagina}
-              validacion={validacion?.toUpperCase()} resaltados={resaltados?.[(validacion || '').toUpperCase()]} />
+            <PdfScrollViewer base64={base64} fileName={mostrado.nombre} pagina={paginaTira ?? pagina}
+              validacion={validacion?.toUpperCase()} resaltados={resaltados?.[(validacion || '').toUpperCase()]}
+              archivoDelPago={archivo.nombre}
+              onIrA={(nombre, hoja) => { setOtro(nombre); setPaginaTira({ n: hoja, vez: Date.now() }); }} />
           ) : (
             <div className="p-6 text-sm text-tenue flex items-center gap-2">
               <Loader2 className="w-4 h-4 animate-spin" /> Abriendo el PDF…

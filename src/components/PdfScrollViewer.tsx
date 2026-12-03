@@ -18,6 +18,11 @@ interface Props {
    *  hojas (resaltados.py del lector): se pintan en amarillo. */
   validacion?: string;
   resaltados?: Resaltado[];
+  /** PDF del pago al que pertenecen los resaltados. Un dato puede estar en
+   *  otro PDF del expediente ('archivo', el Libro Diario): se pinta cuando
+   *  ese es el que se muestra (fileName) y la tira lleva de uno a otro. */
+  archivoDelPago?: string;
+  onIrA?: (archivo: string, hoja: number) => void;
 }
 
 /** Una caja de un dato sobre su hoja, en fracciones del ancho y el alto. */
@@ -94,25 +99,39 @@ function PageCanvas({ pdf, pageNum, scale, onRendered, marcas }: {
   );
 }
 
-export function PdfScrollViewer({ base64, fileName, pagina, validacion, resaltados }: Props) {
+export function PdfScrollViewer({ base64, fileName, pagina, validacion, resaltados, archivoDelPago, onIrA }: Props) {
+  // PDF en el que esta cada dato; los de este se pintan en sus hojas.
+  const archivoDe = (r: Resaltado) => r.archivo ?? archivoDelPago ?? fileName;
+  const deEstePdf = resaltados?.filter(r => archivoDe(r) === fileName);
   const [pdf, setPdf] = useState<any>(null);
   // Ir a la hoja pedida. Las hojas se dibujan de a una y cambian de alto al
   // dibujarse: se vuelve a ubicar cada vez que termina una anterior o la
   // misma, hasta que el usuario scrollea por su cuenta.
   const contenedorRef = useRef<HTMLDivElement>(null);
-  const objetivoRef = useRef<number | null>(null);
-  const irAHoja = (n: number) => {
+  const objetivoRef = useRef<{ n: number; y?: number } | null>(null);
+  // 'y': altura del dato dentro de la hoja (fraccion): queda a la vista, a
+  // un tercio del panel, aunque este al pie de la hoja.
+  const irAHoja = (n: number, y?: number) => {
     const el = contenedorRef.current?.querySelector<HTMLElement>(`[data-pagina="${n}"]`);
     const cont = contenedorRef.current;
-    if (el && cont) cont.scrollTop = el.offsetTop - 16;   // el contenedor es relative
+    if (!el || !cont) return;
+    const dentro = y === undefined ? 0 : Math.max(0, y * el.offsetHeight - cont.clientHeight * 0.35);
+    cont.scrollTop = el.offsetTop - 16 + dentro;   // el contenedor es relative
+  };
+  /** Altura del primer dato resaltado de la hoja (los que llevan rotulo primero). */
+  const alturaEn = (n: number, datos = deEstePdf) => {
+    const cajas = (datos || []).flatMap(r => r.cajas.filter(c => c.hoja === n));
+    const elegidas = cajas.some(c => !c.secundaria) ? cajas.filter(c => !c.secundaria) : cajas;
+    return elegidas.length ? Math.min(...elegidas.map(c => c.caja[1])) : undefined;
   };
   useEffect(() => {
-    objetivoRef.current = pagina && pagina.n > 1 ? pagina.n : null;
-    if (pagina) irAHoja(pagina.n);
+    const y = pagina ? alturaEn(pagina.n) : undefined;
+    objetivoRef.current = pagina && (pagina.n > 1 || y !== undefined) ? { n: pagina.n, y } : null;
+    if (pagina) irAHoja(pagina.n, y);
   }, [pagina?.vez]);
   const alDibujar = (n: number) => {
     const objetivo = objetivoRef.current;
-    if (objetivo && n <= objetivo) irAHoja(objetivo);
+    if (objetivo && n <= objetivo.n) irAHoja(objetivo.n, objetivo.y);
   };
   const soltar = () => { objetivoRef.current = null; };
   const [totalPages, setTotalPages] = useState(0);
@@ -197,25 +216,33 @@ export function PdfScrollViewer({ base64, fileName, pagina, validacion, resaltad
           {validacion && <span className="text-xs font-semibold text-slate-500 font-mono">{validacion}</span>}
           {resaltados.map((r, i) => {
             const hoja = r.cajas.find(c => !c.secundaria)?.hoja ?? r.cajas[0]?.hoja ?? r.hojas[0];
+            const aca = archivoDe(r) === fileName;
+            const donde = hoja ? `${aca ? '' : `${archivoDe(r).replace(/\.pdf$/i, '')} · `}hoja ${hoja}` : '';
             const nota = r.estado === 'no_leido' ? 'no se leyó'
-              : r.estado === 'no_ubicado' ? 'sin ubicar en la hoja' : hoja ? `hoja ${hoja}` : '';
+              : r.estado === 'no_ubicado' ? 'sin ubicar en la hoja' : donde;
             const origen = r.ia ? ' · IA' : r.debil ? ' · lectura débil' : '';
+            const puedeIr = !!hoja && (aca || !!onIrA);
             return (
               <button
                 key={i}
                 type="button"
-                disabled={!hoja}
-                onClick={() => { if (hoja) { objetivoRef.current = hoja; irAHoja(hoja); } }}
-                title={r.estado === 'ubicado' ? `Ir a la hoja ${hoja}`
+                disabled={!puedeIr}
+                onClick={() => {
+                  if (!hoja) return;
+                  if (aca) { const y = alturaEn(hoja, [r]); objetivoRef.current = { n: hoja, y }; irAHoja(hoja, y); }
+                  else onIrA?.(archivoDe(r), hoja);
+                }}
+                title={r.estado === 'ubicado' ? `Ir a ${aca ? `la hoja ${hoja}` : `${archivoDe(r).replace(/\.pdf$/i, '')}, hoja ${hoja}`}`
                   : r.estado === 'no_ubicado' ? 'El lector leyó este valor, pero no se encontró escrito así en la hoja'
                   : 'El lector no leyó este dato'}
-                className="flex items-center gap-1.5 px-2 py-1 rounded-[0.375rem] border border-slate-200 bg-transparent text-xs text-slate-700 cursor-pointer hover:bg-hundida-2 disabled:cursor-default outline-none"
+                className={`flex items-center gap-1.5 px-2 py-1 rounded-[0.375rem] border bg-transparent text-xs text-slate-700 cursor-pointer hover:bg-hundida-2 disabled:cursor-default outline-none ${r.difiere ? 'border-rose-400' : 'border-slate-200'}`}
               >
                 <span aria-hidden="true" className="w-2 h-2 rounded-[2px] shrink-0"
                   style={{ background: r.estado === 'ubicado' ? 'rgb(250, 204, 21)' : 'transparent',
                            border: r.estado === 'ubicado' ? '1px solid rgb(202, 138, 4)' : '1px dashed rgb(148, 163, 184)' }} />
                 <span className="font-medium">{r.dato}</span>
                 {r.valor && <span className="font-mono">{r.valor}</span>}
+                {r.difiere && <span className="font-medium text-rose-600">≠ distinto</span>}
                 <span className="text-slate-400">{nota}{origen}</span>
               </button>
             );
@@ -240,7 +267,7 @@ export function PdfScrollViewer({ base64, fileName, pagina, validacion, resaltad
         )}
         {pdf && Array.from({ length: totalPages }, (_, i) => i + 1).map(pageNum => (
           <PageCanvas key={pageNum} pdf={pdf} pageNum={pageNum} scale={scale} onRendered={alDibujar}
-            marcas={resaltados?.flatMap(r => r.cajas.filter(c => c.hoja === pageNum)
+            marcas={deEstePdf?.flatMap(r => r.cajas.filter(c => c.hoja === pageNum)
               .map(c => ({ dato: r.dato, valor: r.valor, caja: c.caja, secundaria: c.secundaria })))} />
         ))}
       </div>

@@ -46,6 +46,11 @@ export interface Resaltado {
   cajas: Array<{ hoja: number; caja: [number, number, number, number]; secundaria?: boolean }>;
   ia?: boolean;
   debil?: boolean;
+  /** El dato esta en otro PDF del expediente (el Libro Diario), no en el del pago. */
+  archivo?: string;
+  /** No es igual al otro dato de la validacion (codigo del Libro distinto del
+   *  del PIMyS). Aviso del visor: el estado lo da la validacion. */
+  difiere?: boolean;
 }
 /** Por validacion ('V1', 'V6', ...). */
 export type ResaltadosPdf = Record<string, Resaltado[]>;

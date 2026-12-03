@@ -158,10 +158,11 @@ export const AUTORIZACIONES_POR_SECTOR: AutorizacionSector[] = [
     jefes: ['Hernán Cossu', 'Matías Fantin', 'Gustavo Fernández'],
   },
   {
-    // Fraude depende de Comercial. Germán Elias se exige solo en el código 218.
+    // Fraude depende de Comercial; también vale Germán Elias (Control de Pérdidas) solo.
+    // En el código 218 Elias se exige siempre.
     sector: 'Fraude (Fiscalización de Suministros)',
     agentes: ['Federico Perotti'],
-    jefes: ['Cristian Berrino', 'Mauricio Hartmann'],
+    jefes: ['Cristian Berrino', 'Mauricio Hartmann', 'Germán Elias'],
   },
   {
     sector: 'Estación Transformadora (ET Rafaela Oeste y ET Rafaela Sur)',

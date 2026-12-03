@@ -222,7 +222,7 @@ export function PdfScrollViewer({ base64, fileName, pagina, validacion, resaltad
             // el del SAP y se muestra donde figura (o que no figura).
             const nota = r.buscado
               ? (r.estado === 'ubicado'
-                  ? `no se leyó: es el del SAP, que figura en ${donde}${r.sin_rotulo ? ' (sin el rótulo del total)' : ''}`
+                  ? `no se leyó: es el del SAP, que figura en ${donde}${r.sin_rotulo ? ' (no junto a su rótulo: revisar)' : ''}`
                   : 'no se leyó: es el del SAP y no se ubicó en la factura')
               : r.estado === 'no_leido' ? 'no se leyó'
               : r.estado === 'no_ubicado' ? 'sin ubicar en la hoja' : donde;

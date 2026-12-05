@@ -149,7 +149,7 @@ export function ComentarioPago({ comentarios, onAccion }: {
         onMouseLeave={hay ? salir : undefined}
         className={cn(
           'inline-flex items-center justify-center w-6 h-6 rounded-[0.375rem] shrink-0 transition-colors hover:bg-realce',
-          hay ? 'text-tinta' : 'text-tenue-2 opacity-40 hover:opacity-100',
+          hay ? 'text-tinta sacudida' : 'text-tenue-2 opacity-40 hover:opacity-100',
         )}
       >
         <MessageSquare className="w-3.5 h-3.5" fill={hay ? 'currentColor' : 'none'} fillOpacity={hay ? 0.15 : 0} aria-hidden="true" />

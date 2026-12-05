@@ -368,8 +368,21 @@ body {
   0%, 100% { opacity: 1; }
   50% { opacity: 0.45; }
 }
+/* Icono de un pago con comentarios: una sacudida corta cada 5 segundos para
+   que no pase desapercibido. Se queda quieto con el mouse encima. */
+@keyframes sacudida {
+  0%, 12%, 100% { transform: rotate(0) scale(1); }
+  2% { transform: rotate(-14deg) scale(1.15); }
+  4% { transform: rotate(12deg) scale(1.15); }
+  6% { transform: rotate(-8deg) scale(1.1); }
+  8% { transform: rotate(5deg) scale(1.05); }
+  10% { transform: rotate(-2deg) scale(1); }
+}
+.sacudida { animation: sacudida 5s ease-in-out 1s infinite; transform-origin: 50% 70%; }
+.sacudida:hover, .sacudida[aria-expanded='true'] { animation: none; }
+
 @media (prefers-reduced-motion: reduce) {
-  .esqueleto { animation: none; }
+  .esqueleto, .sacudida { animation: none; }
 }
 
 /* Barras de scroll finas, del color de las lineas. */

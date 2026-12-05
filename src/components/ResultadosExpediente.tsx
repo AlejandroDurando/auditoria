@@ -5,6 +5,8 @@ import { cn, formatCurrency } from '../lib/utils';
 import type { AuditResult, PaymentData } from '../lib/gemini';
 import { formatHistoryTitle, hasAccountingCode, renderBold, safeText, toSentenceCase } from '../lib/formato';
 import { destacarDatos } from '../lib/destacar';
+import type { Comentario } from '../../api/expedientes';
+import { ComentarioPago, type AccionComentario } from './ComentarioPago';
 import {
   estadoGeneral, peorEstado, validacionesDeExpediente, validacionesDePago, type ValidacionVista,
 } from '../lib/hallazgos';
@@ -36,6 +38,10 @@ export interface ResultadosExpedienteProps {
   onDescargarRevisiva?: () => void;
   onIrPlanilla?: () => void;
   informeTexto?: string;
+  /** Comentarios por N° de PIMyS (expedientes del lector). Con `onComentar`,
+   *  cada pago lleva su icono de comentarios. */
+  comentarios?: Record<string, Comentario[]>;
+  onComentar?: (pimys: string, accion: AccionComentario) => Promise<void>;
 }
 
 /** Texto de una observacion: respeta los saltos de linea y las **negritas**.
@@ -136,6 +142,8 @@ export function ResultadosExpediente({
   onDescargarRevisiva,
   onIrPlanilla,
   informeTexto,
+  comentarios,
+  onComentar,
 }: ResultadosExpedienteProps) {
   const [copiedInforme, setCopiedInforme] = useState(false);
   const copiarInforme = () => {
@@ -389,6 +397,8 @@ export function ResultadosExpediente({
               mode={modo}
               conCodigos={conCodigos}
               onViewPdf={onViewPdf}
+              comentarios={comentarios?.[payment.orderNumber] || []}
+              onComentar={onComentar && payment.orderNumber ? (a => onComentar(payment.orderNumber, a)) : undefined}
             />
           ))}
         </Panel>
@@ -576,10 +586,12 @@ interface PaymentRowProps {
   mode: 'Expedientes' | 'Viáticos' | 'Rapida';
   conCodigos: boolean;
   onViewPdf?: (fileIdx: number, pageNum?: number, validacion?: string) => void;
+  comentarios: Comentario[];
+  onComentar?: (accion: AccionComentario) => Promise<void>;
   key?: React.Key | number | string;
 }
 
-function PaymentRow({ idx, payment, isExpanded, onToggle, mode, conCodigos, onViewPdf }: PaymentRowProps) {
+function PaymentRow({ idx, payment, isExpanded, onToggle, mode, conCodigos, onViewPdf, comentarios, onComentar }: PaymentRowProps) {
   const validaciones = validacionesDePago(payment, mode);
   const estado = peorEstado(validaciones.map(v => v.estado));
 
@@ -601,6 +613,7 @@ function PaymentRow({ idx, payment, isExpanded, onToggle, mode, conCodigos, onVi
           <span className="flex items-center gap-2 min-w-0">
             <span className="truncate" title={payment?.providerName}>{toSentenceCase(payment?.providerName || '')}</span>
             {payment?.leidoPorOcr && <Etiqueta title={`Leído por OCR: ${payment.leidoPorOcr}`}>OCR</Etiqueta>}
+            {onComentar && <span className="ml-auto"><ComentarioPago comentarios={comentarios} onAccion={onComentar} /></span>}
           </span>
           <span className="@lg:hidden block font-mono text-xs text-tenue truncate">{payment?.orderNumber}</span>
         </span>

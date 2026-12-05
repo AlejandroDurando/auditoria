@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from 'react';
-import type { ExpedienteLector } from '../../api/expedientes';
+import type { Comentario, ExpedienteLector } from '../../api/expedientes';
 import { guardarClave, leerClave } from '../components/ClaveAcceso';
 
 // Expedientes del lector leidos de /api/expedientes, compartidos entre la
@@ -62,4 +62,22 @@ export function fijarClave(clave: string) {
   guardarClave(clave);
   cambiar({ clave, error: null });
   if (clave) cargarExpedientes(true);
+}
+
+/** Agrega o borra un comentario de un pago y actualiza la lista sin volver a
+ *  leer todo. Si falla, tira el error para mostrarlo en el cuadro. */
+export async function comentarPago(expediente: string, pimys: string,
+                                   accion: { texto: string; autor?: string } | { borrar: string }) {
+  const r = await fetch('/api/expedientes?comentario', {
+    method: 'POST',
+    headers: { 'x-lector-key': estado.clave, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ expediente, pimys, ...accion }),
+  });
+  const datos = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(datos.error || `Error ${r.status}`);
+  const comentarios: Comentario[] = datos.comentarios || [];
+  cambiar({
+    expedientes: (estado.expedientes || []).map(e => e.id !== expediente ? e
+      : { ...e, comentarios: { ...(e.comentarios || {}), [pimys]: comentarios } }),
+  });
 }

@@ -1,6 +1,6 @@
 // Expedientes auditados por el lector (repo lector-expedientes), leidos de
-// los Google Sheets regionales. Solo lectura, con la cuenta de servicio del
-// lector; los Sheets siguen privados. Pide la clave LECTOR_ACCESS_KEY en el
+// los Google Sheets regionales, con la cuenta de servicio del lector; los
+// Sheets siguen privados. Solo escribe en la pestaña 'Comentarios'. Pide la clave LECTOR_ACCESS_KEY en el
 // encabezado 'x-lector-key'.
 //
 // Variables de entorno (Vercel):
@@ -16,8 +16,13 @@
 //                                     y { resaltados } del PDF si el lector los subio
 // GET /api/expedientes?catalogo=1 -> catalogo de matriculas (Matriculador)
 // GET /api/expedientes?catalogo=guia -> guia telefonica interna
+// POST /api/expedientes?comentario  {expediente, pimys, texto, autor} -> { comentarios } del pago
+// POST /api/expedientes?comentario  {expediente, pimys, borrar: <id>}  -> idem, sin ese comentario
+//
+// Comentarios de los pagos: pestaña 'Comentarios' del Sheet de la region
+// (Id, Expediente, PIMyS, Texto, Autor, Fecha). El lector no la toca.
 
-import { createHash, timingSafeEqual } from 'node:crypto';
+import crypto, { createHash, timingSafeEqual } from 'node:crypto';
 import { AwsClient } from 'aws4fetch';
 import { JWT } from 'google-auth-library';
 import type { AuditResult, PaymentData, ValidationResult } from '../src/lib/gemini';
@@ -75,6 +80,16 @@ export interface ExpedienteLector {
   estado: string;
   nPagos: number;
   result: AuditResult;
+  /** Comentarios por N° de PIMyS del pago. */
+  comentarios?: Record<string, Comentario[]>;
+}
+
+export interface Comentario {
+  id: string;
+  texto: string;
+  autor?: string;
+  /** ISO 8601. */
+  fecha: string;
 }
 
 type Celda = string | number | boolean | null | undefined;
@@ -355,18 +370,21 @@ export function convertirExpediente(region: string, hoja: string, clave: string,
 
 // ─── Google Sheets ────────────────────────────────────────────────────────────
 
+// Lectura y escritura: los comentarios se guardan en el Sheet.
 async function token(): Promise<string> {
   const email = process.env.GOOGLE_SA_EMAIL;
   const key = (process.env.GOOGLE_SA_PRIVATE_KEY || '').replace(/\\n/g, '\n');
   if (!email || !key) throw new Error('Faltan GOOGLE_SA_EMAIL o GOOGLE_SA_PRIVATE_KEY.');
-  const jwt = new JWT({ email, key, scopes: ['https://www.googleapis.com/auth/spreadsheets.readonly'] });
+  const jwt = new JWT({ email, key, scopes: ['https://www.googleapis.com/auth/spreadsheets'] });
   const { token: t } = await jwt.getAccessToken();
   if (!t) throw new Error('No se obtuvo el token de Google.');
   return t;
 }
 
-async function getJson(url: string, t: string) {
-  const r = await fetch(url, { headers: { Authorization: `Bearer ${t}` } });
+async function getJson(url: string, t: string, init?: { method: string; body: unknown }) {
+  const r = await fetch(url, init
+    ? { method: init.method, headers: { Authorization: `Bearer ${t}`, 'Content-Type': 'application/json' }, body: JSON.stringify(init.body) }
+    : { headers: { Authorization: `Bearer ${t}` } });
   if (!r.ok) throw new Error(`Google Sheets respondio ${r.status}`);
   return r.json();
 }
@@ -381,6 +399,7 @@ async function leerPlanilla(region: string, id: string, t: string): Promise<Expe
     const hoja = d.slice(0, -SUFIJO_DETALLE.length);
     return titulos.includes(hoja) ? [`'${d}'!A:G`, `'${hoja}'!A:N`] : [`'${d}'!A:G`];
   });
+  if (titulos.includes(HOJA_COMENTARIOS)) rangos.push(`'${HOJA_COMENTARIOS}'!A:F`);
   const params = new URLSearchParams({ valueRenderOption: 'UNFORMATTED_VALUE' });
   rangos.forEach(r => params.append('ranges', r));
   const datos = await getJson(`${base}/values:batchGet?${params}`, t);
@@ -390,15 +409,93 @@ async function leerPlanilla(region: string, id: string, t: string): Promise<Expe
     valores.set(hoja, vr.values || []);
   }
 
+  const comentarios = comentariosDe(valores.get(HOJA_COMENTARIOS) || []);
   const salida: ExpedienteLector[] = [];
   for (const d of detalles) {
     const hoja = d.slice(0, -SUFIJO_DETALLE.length);
     const resumen = bloques(valores.get(hoja) || []);
     for (const [clave, bloque] of bloques(valores.get(d) || [])) {
-      salida.push(convertirExpediente(region, hoja, clave, bloque, resumen.get(clave)));
+      const e = convertirExpediente(region, hoja, clave, bloque, resumen.get(clave));
+      if (comentarios.has(e.id)) e.comentarios = comentarios.get(e.id);
+      salida.push(e);
     }
   }
   return salida;
+}
+
+// ─── Comentarios de los pagos ─────────────────────────────────────────────────
+
+const HOJA_COMENTARIOS = 'Comentarios';
+const ENCABEZADO_COMENTARIOS = ['Id', 'Expediente', 'PIMyS', 'Texto', 'Autor', 'Fecha'];
+const MAX_COMENTARIO = 2000;
+
+/** Filas de la pestaña -> {expediente: {pimys: [comentarios en orden]}}. Las
+ *  filas borradas quedan vacias y se saltean. */
+function comentariosDe(filas: Fila[]): Map<string, Record<string, Comentario[]>> {
+  const salida = new Map<string, Record<string, Comentario[]>>();
+  for (const fila of filas.slice(1)) {
+    const [id, exp, pimys, txt, autor, fecha] = fila.map(texto);
+    if (!id || !exp || !txt) continue;
+    if (!salida.has(exp)) salida.set(exp, {});
+    const porPago = salida.get(exp)!;
+    (porPago[pimys] ||= []).push({ id, texto: txt, autor: autor || undefined, fecha });
+  }
+  return salida;
+}
+
+/** Sheet de la region del expediente ('Rafaela|Ag. Rafaela Norte|EXPEDIENTE ...'). */
+function planillaDe(expediente: string): string | undefined {
+  const region = expediente.split('|')[0];
+  const env = REGIONES.find(r => r.region === region)?.env;
+  return env ? process.env[env] : undefined;
+}
+
+async function filasComentarios(base: string, t: string): Promise<Fila[] | null> {
+  const meta = await getJson(`${base}?fields=sheets.properties.title`, t);
+  const titulos: string[] = (meta.sheets || []).map((s: any) => s.properties.title);
+  if (!titulos.includes(HOJA_COMENTARIOS)) return null;
+  const datos = await getJson(`${base}/values/${encodeURIComponent(`'${HOJA_COMENTARIOS}'!A:F`)}`, t);
+  return datos.values || [];
+}
+
+async function guardarComentario(cuerpo: any): Promise<{ estado: number; datos: unknown }> {
+  const expediente = typeof cuerpo?.expediente === 'string' ? cuerpo.expediente : '';
+  const pimys = typeof cuerpo?.pimys === 'string' ? cuerpo.pimys.trim() : '';
+  const id = planillaDe(expediente);
+  if (!id || !pimys) return { estado: 400, datos: { error: 'Comentario no valido.' } };
+  const t = await token();
+  const base = `https://sheets.googleapis.com/v4/spreadsheets/${encodeURIComponent(id)}`;
+  let filas = await filasComentarios(base, t);
+
+  if (typeof cuerpo.borrar === 'string') {
+    // Se vacia la fila (no se corre el resto): las demas no cambian de lugar.
+    const n = (filas || []).findIndex((f, i) => i > 0 && texto(f[0]) === cuerpo.borrar
+      && texto(f[1]) === expediente);
+    if (n > 0) {
+      await getJson(`${base}/values/${encodeURIComponent(`'${HOJA_COMENTARIOS}'!A${n + 1}:F${n + 1}`)}:clear`, t,
+        { method: 'POST', body: {} });
+      filas![n] = [];
+    }
+  } else {
+    const txt = typeof cuerpo.texto === 'string' ? cuerpo.texto.trim().slice(0, MAX_COMENTARIO) : '';
+    const autor = typeof cuerpo.autor === 'string' ? cuerpo.autor.trim().slice(0, 60) : '';
+    if (!txt) return { estado: 400, datos: { error: 'El comentario está vacío.' } };
+    const fila = [crypto.randomUUID(), expediente, pimys, txt, autor, new Date().toISOString()];
+    const nuevas: Fila[] = [fila];
+    if (!filas) {
+      await getJson(`${base}:batchUpdate`, t, { method: 'POST', body: {
+        requests: [{ addSheet: { properties: { title: HOJA_COMENTARIOS, gridProperties: { frozenRowCount: 1 } } } }],
+      } });
+      filas = [ENCABEZADO_COMENTARIOS];
+      nuevas.unshift(ENCABEZADO_COMENTARIOS);
+    }
+    // RAW: un texto que empieza con '=' no se toma como formula.
+    await getJson(`${base}/values/${encodeURIComponent(`'${HOJA_COMENTARIOS}'!A1`)}:append?valueInputOption=RAW&insertDataOption=INSERT_ROWS`, t,
+      { method: 'POST', body: { values: nuevas } });
+    filas.push(fila);
+  }
+  const comentarios = comentariosDe(filas || []).get(expediente)?.[pimys] || [];
+  return { estado: 200, datos: { comentarios } };
 }
 
 // ─── PDF en Cloudflare R2 ─────────────────────────────────────────────────────
@@ -562,6 +659,21 @@ function claveValida(recibida: unknown): boolean {
 
 export default async function handler(req: any, res: any) {
   res.setHeader('Cache-Control', 'no-store');
+  if (req.method === 'POST' && req.query?.comentario !== undefined) {
+    if (!process.env.LECTOR_ACCESS_KEY || !claveValida(req.headers['x-lector-key'])) {
+      res.status(401).json({ error: 'Clave de acceso incorrecta.' });
+      return;
+    }
+    try {
+      const cuerpo = typeof req.body === 'string' ? JSON.parse(req.body) : req.body;
+      const { estado, datos } = await guardarComentario(cuerpo);
+      res.status(estado).json(datos);
+    } catch (e) {
+      console.error(e);
+      res.status(502).json({ error: 'No se pudo guardar el comentario.' });
+    }
+    return;
+  }
   if (req.method !== 'GET') {
     res.status(405).json({ error: 'Metodo no permitido.' });
     return;

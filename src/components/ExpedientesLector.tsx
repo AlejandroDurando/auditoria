@@ -7,7 +7,7 @@ import { PdfScrollViewer } from './PdfScrollViewer';
 import { datosRevisivaLector, descargarRevisiva } from '../lib/revisiva';
 import { observacionSimple } from '../lib/observaciones';
 import { ClaveAcceso } from './ClaveAcceso';
-import { cargarExpedientes, fijarClave, useExpedientesLector } from '../lib/expedientesLector';
+import { cargarExpedientes, comentarPago, fijarClave, useExpedientesLector } from '../lib/expedientesLector';
 import { irA, useRuta, volverA } from '../lib/navegacion';
 import { clavesDeHallazgos, hallazgosDe } from '../lib/hallazgos';
 import {
@@ -415,6 +415,8 @@ export function ExpedientesLector({ onPlanillaControl }: { onPlanillaControl?: (
               </button>
             )}
           </>}
+          comentarios={actual.comentarios}
+          onComentar={(pimys, accion) => comentarPago(actual.id, pimys, accion)}
           onViewPdf={actual.archivos.length ? (idx, _pag, validacion) =>
             setPdfAbierto(actual.archivos[idx] || null, hojaDe(actual.archivos[idx], validacion), validacion) : undefined}
         />

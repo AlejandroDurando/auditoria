@@ -39,6 +39,22 @@ export function safeText(val: unknown): string {
   return String(val);
 }
 
+/** Codigos de gasto del pago: los que el lector escribe como 'Codigo NNN' en
+ * V3 (o los ya separados en payment.codigos). Un numero de la descripcion del
+ * renglon ('PINZA UNIVERSAL 200', FF 251 Massin) no es un codigo. Sin ese
+ * formato (auditoria rapida), se busca el codigo en el texto como antes. */
+export function pagoTieneCodigo(
+  payment: { codigos?: string[]; validations?: { id?: string; observations?: string }[] } | null | undefined,
+  code: string,
+): boolean {
+  if (payment?.codigos?.length) return payment.codigos.includes(code);
+  const v3 = payment?.validations?.find(val => val?.id === 'v3');
+  if (!v3?.observations) return false;
+  const rotulados = [...v3.observations.matchAll(/C[oó]digo (\d{3})\b/g)].map(m => m[1]);
+  if (rotulados.length) return rotulados.includes(code);
+  return hasAccountingCode(v3.observations, code);
+}
+
 export function hasAccountingCode(text: string | null | undefined, code: string): boolean {
   if (!text) return false;
   const regex = new RegExp(`\\b${code}\\b`, 'g');

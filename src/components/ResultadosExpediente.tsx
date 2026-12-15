@@ -3,7 +3,7 @@ import { Check, ChevronRight, Copy, Download, Eye, FileSpreadsheet } from 'lucid
 import { AUTORIZACIONES_POR_CODIGO } from '../lib/authorizations';
 import { cn, formatCurrency } from '../lib/utils';
 import type { AuditResult, PaymentData } from '../lib/gemini';
-import { formatHistoryTitle, hasAccountingCode, renderBold, safeText, toSentenceCase } from '../lib/formato';
+import { formatHistoryTitle, pagoTieneCodigo, renderBold, safeText, toSentenceCase } from '../lib/formato';
 import { destacarDatos } from '../lib/destacar';
 import type { Comentario } from '../../api/expedientes';
 import { ComentarioPago, type AccionComentario } from './ComentarioPago';
@@ -187,16 +187,11 @@ export function ResultadosExpediente({
 
   const agencia = result?.agenciaSucursal ? formatHistoryTitle(result.agenciaSucursal) : '';
 
-  const codigoPatrimonio = (payment: PaymentData) => {
-    const v3 = payment?.validations?.find(val => val?.id === 'v3');
-    return ['200', '202'].find(c => v3 && hasAccountingCode(v3.observations, c)) || null;
-  };
+  const codigoPatrimonio = (payment: PaymentData) =>
+    ['200', '202'].find(c => pagoTieneCodigo(payment, c)) || null;
   const pagosPatrimonio = payments.filter(p => codigoPatrimonio(p));
   const codigosPatrimonio = [...new Set(pagosPatrimonio.map(codigoPatrimonio))].sort().join(' y ');
-  const pagos226 = payments.filter(p => {
-    const v3 = p?.validations?.find(val => val?.id === 'v3');
-    return v3 ? hasAccountingCode(v3.observations, '226') : false;
-  });
+  const pagos226 = payments.filter(p => pagoTieneCodigo(p, '226'));
   // Firma del Jefe Administrativo de cada pago del 226, segun V4: si V4 dice
   // que falta o dio Error, es Error (nunca "verificada" porque la observacion
   // nombre al que falta); sin V4 concluyente, Revisar. La zona sale primero de

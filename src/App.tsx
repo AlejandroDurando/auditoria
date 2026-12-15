@@ -54,7 +54,7 @@ import { estadoGeneral } from './lib/hallazgos';
 import { Encabezado, EstadoBadge, Etiqueta, Panel, Vacio, boton, campo } from './components/ui';
 import type { ExpedienteLector } from '../api/expedientes';
 import { Matriculador } from './components/Matriculador';
-import { formatHistoryTitle, hasAccountingCode, renderBold, safeText, toSentenceCase } from './lib/formato';
+import { formatHistoryTitle, pagoTieneCodigo, renderBold, safeText, toSentenceCase } from './lib/formato';
 import { motion, AnimatePresence } from 'motion/react';
 import { cn, formatCurrency } from './lib/utils';
 import { VALIDATIONS, VALIDATIONS_VIATICOS } from './constants';
@@ -1234,10 +1234,8 @@ export default function App() {
     }
 
     // Alerta Patrimonio para códigos 200 y 202 — solo si V3 indica alguno
-    const paymentsWith202 = (result.payments || []).filter(payment => {
-      const v3 = payment?.validations?.find(val => val?.id === 'v3');
-      return v3 ? ['200', '202'].some(c => hasAccountingCode(v3.observations, c)) : false;
-    });
+    const paymentsWith202 = (result.payments || []).filter(payment =>
+      ['200', '202'].some(c => pagoTieneCodigo(payment, c)));
 
     if (paymentsWith202.length > 0) {
       lines.push(`\n==================================================`);

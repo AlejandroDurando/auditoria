@@ -1,6 +1,7 @@
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { ArrowLeft, ChevronDown, ChevronRight, Download, ExternalLink, FileSpreadsheet, FileText, ListFilter, Loader2, RefreshCw, X } from 'lucide-react';
 import { cn, formatCurrency } from '../lib/utils';
+import { pagoTieneCodigo } from '../lib/formato';
 import type { ArchivoPdf, ExpedienteLector, ResaltadosPdf } from '../../api/expedientes';
 import { ResultadosExpediente } from './ResultadosExpediente';
 import { PdfScrollViewer } from './PdfScrollViewer';
@@ -225,7 +226,12 @@ function DocumentosExpediente({ archivos, abierto, onAbrir }: {
 
 // Columnas de la tabla: estado, rendicion, expediente, fecha, pagos,
 // hallazgos e importe.
-const COLUMNAS = '6.5rem 5.75rem 9.25rem 5.75rem 3.25rem minmax(8.75rem, 1fr) 8.25rem';
+const COLUMNAS = '6.5rem 12.75rem 9.25rem 5.75rem 3.25rem minmax(8.75rem, 1fr) 8.25rem';
+
+/** Expediente con aviso de Patrimonio: algun pago trae el 200 o el 202 en el
+ *  PIMyS o en el Libro Diario (pedido del usuario 16/12/2026). */
+const conAltaDeBienDeUso = (e: ExpedienteLector) =>
+  (e.result.payments || []).some(p => ['200', '202'].some(c => pagoTieneCodigo(p, c)));
 type Filtro = 'todos' | Estado;
 
 /** Datos de la planilla control de un expediente auditado: la cabecera y,
@@ -559,7 +565,14 @@ export function ExpedientesLector({ onPlanillaControl }: { onPlanillaControl?: (
                       style={{ gridTemplateColumns: COLUMNAS, borderBottom: '1px solid var(--color-linea-suave)' }}
                     >
                       <span><EstadoBadge estado={estadoDe(e.estado)} /></span>
-                      <span className="font-medium text-tinta">FF N° {e.rendicion || '—'}</span>
+                      <span className="font-medium text-tinta whitespace-nowrap">
+                        FF N° {e.rendicion || '—'}
+                        {conAltaDeBienDeUso(e) && (
+                          <span className="ml-1.5 font-normal text-xs text-aviso-tinta" title="Código 200 o 202 en el PIMyS o el Libro Diario: aviso de Patrimonio">
+                            (alta de bien de uso)
+                          </span>
+                        )}
+                      </span>
                       <span className="font-mono text-xs text-tinta-2 truncate">{e.expediente}</span>
                       <span className="text-tinta-2 cifras">{e.fecha || '—'}</span>
                       <span className="text-right text-tinta-2 cifras">{e.nPagos}</span>

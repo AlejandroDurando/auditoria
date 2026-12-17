@@ -236,7 +236,7 @@ export interface DatosPlanillaControl {
 }
 
 // Documento del expediente al que corresponde cada control que no es de un pago.
-const DOCUMENTO_DE_EXPEDIENTE: Record<string, string> = { V14: 'balance', V15: 'libro_diario' };
+const DOCUMENTO_DE_EXPEDIENTE: Record<string, string> = { V14: 'balance', V15: 'libro_diario', CARATULA: 'caratula' };
 
 /** El N° de orden es el del documento en TIMBÓ: la carátula es el 1 y cada
  *  pago sigue en el orden de la carpeta (el mismo de la lista Documentos). */

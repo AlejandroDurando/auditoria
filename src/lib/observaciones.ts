@@ -109,7 +109,8 @@ export function observacionSimple(id: string, texto: string): string {
       const difs = primero(t, /PIMyS:\s*(.+)$/i) || primero(t, /factura[^:]*:\s*(.+)$/i);
       return corto(`Lo facturado no coincide con lo pedido en el PIMyS${difs ? `: ${difs.replace(/\.$/, '')}` : ''}.`);
     }
-    case 'V14': return 'El Balance de Inversión no cuadra.';
+    case 'V14': return /FALTA EL BALANCE|NO SE ENCONTRO EL BALANCE/i.test(t)
+      ? 'Falta el Balance de Inversión.' : 'El Balance de Inversión no cuadra.';
     case 'V15': return /falta/i.test(t) ? 'Verificar el total del Libro Diario.' : 'La rendición no coincide con el Libro Diario.';
     case 'V16': {
       const dif = primero(t, new RegExp(`diferencia de (${$})`, 'i'));

@@ -96,7 +96,8 @@ type Celda = string | number | boolean | null | undefined;
 type Fila = Celda[];
 
 const SUFIJO_DETALLE = ' — Detalle';
-const VALIDACIONES_EXPEDIENTE = new Set(['V14', 'V15', 'V16', 'V17']);
+// CARATULA: observacion del usuario sobre la caratula (verificados.json del lector, FF 64 Compras).
+const VALIDACIONES_EXPEDIENTE = new Set(['V14', 'V15', 'V16', 'V17', 'CARATULA']);
 
 const REGIONES: Array<{ region: string; env: string }> = [
   { region: 'Rafaela', env: 'SHEET_ID_RAFAELA' },
@@ -246,7 +247,7 @@ export function convertirExpediente(region: string, hoja: string, clave: string,
       }
       continue;
     }
-    if (!/^[VD]\d+$/.test(id)) continue;
+    if (!/^[VD]\d+$/.test(id) && !VALIDACIONES_EXPEDIENTE.has(id)) continue;
     const v: ValidationResult = {
       id: id.toLowerCase(),
       title: texto(fila[3]),
@@ -351,7 +352,7 @@ export function convertirExpediente(region: string, hoja: string, clave: string,
       };
     }
   }
-  for (const id of ['V14', 'V15', 'V16', 'V17']) {
+  for (const id of ['V14', 'V15', 'V16', 'V17', 'CARATULA']) {
     const v = deExpediente[id];
     if (!v) continue;
     const ubicada = (id === 'V14' && result.balance_inversion?.validacion_v14)

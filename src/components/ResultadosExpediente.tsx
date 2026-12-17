@@ -195,6 +195,20 @@ export function ResultadosExpediente({
   // revisar si corresponde (posible error de carga, FF 64 Compras Masut).
   const patrimonioDudoso = pagosPatrimonio.length > 0 && pagosPatrimonio.every(p =>
     /REVISAR SI CORRESPONDE/.test(p.validations?.find(v => v?.id === 'v3')?.observations || ''));
+  // Texto del pase a Patrimonio en TIMBO (pedido del usuario 16/12/2026): el
+  // N° de orden de cada pago (el del documento en TIMBO, como en la planilla de
+  // control: la caratula es el 1), su codigo y su proveedor.
+  const textoPase = (() => {
+    if (!pagosPatrimonio.length) return '';
+    const items = pagosPatrimonio.map(p => {
+      const i = payments.indexOf(p);
+      const orden = p.sourceFileIdx !== undefined ? p.sourceFileIdx + 1 : i + 2;
+      const proveedor = p.providerName ? toSentenceCase(p.providerName) : '';
+      return `orden ${orden} (código ${codigoPatrimonio(p)}${proveedor ? `, ${proveedor}` : ''})`;
+    });
+    const lista = items.length > 1 ? `${items.slice(0, -1).join(', ')} y ${items[items.length - 1]}` : items[0];
+    return `Pase a Patrimonio para dar el alta de bien de uso en ${lista}. Cumplido, vuelva.`;
+  })();
   const pagos226 = payments.filter(p => pagoTieneCodigo(p, '226'));
   // Firma del Jefe Administrativo de cada pago del 226, segun V4: si V4 dice
   // que falta o dio Error, es Error (nunca "verificada" porque la observacion
@@ -301,6 +315,10 @@ export function ResultadosExpediente({
               <p className="text-sm text-tinta-2 mt-0.5">
                 Hay imputaciones con el código <strong className="font-semibold text-tinta">{codigosPatrimonio}</strong> (alta de bien de uso).
               </p>
+              <div className="mt-1.5 flex items-center gap-1.5 text-sm text-tinta-2">
+                <BotonCopiar texto={textoPase} rotulo="Copiar el texto del pase a Patrimonio" className="-ml-0.5" />
+                <span className="text-tenue">Copiar texto del pase</span>
+              </div>
               <div className="mt-2 border-t border-linea-suave">
                 {pagosPatrimonio.map((p, idx) => (
                   <div key={idx} className="flex flex-wrap items-baseline gap-x-3 gap-y-0.5 py-1.5 border-b border-linea-suave last:border-b-0 text-sm">

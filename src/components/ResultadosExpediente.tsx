@@ -191,6 +191,10 @@ export function ResultadosExpediente({
     ['200', '202'].find(c => pagoTieneCodigo(payment, c)) || null;
   const pagosPatrimonio = payments.filter(p => codigoPatrimonio(p));
   const codigosPatrimonio = [...new Set(pagosPatrimonio.map(codigoPatrimonio))].sort().join(' y ');
+  // El 200/202 esta solo en el PIMyS o solo en el Libro Diario: el lector pide
+  // revisar si corresponde (posible error de carga, FF 64 Compras Masut).
+  const patrimonioDudoso = pagosPatrimonio.length > 0 && pagosPatrimonio.every(p =>
+    /REVISAR SI CORRESPONDE/.test(p.validations?.find(v => v?.id === 'v3')?.observations || ''));
   const pagos226 = payments.filter(p => pagoTieneCodigo(p, '226'));
   // Firma del Jefe Administrativo de cada pago del 226, segun V4: si V4 dice
   // que falta o dio Error, es Error (nunca "verificada" porque la observacion
@@ -291,7 +295,9 @@ export function ResultadosExpediente({
           )}
 
           {pagosPatrimonio.length > 0 && (
-            <Aviso estado="revisar" titulo="Enviar el expediente a Patrimonio para el alta del bien de uso">
+            <Aviso estado="revisar" titulo={patrimonioDudoso
+              ? 'Revisar si corresponde enviar el expediente a Patrimonio'
+              : 'Enviar el expediente a Patrimonio para el alta del bien de uso'}>
               <p className="text-sm text-tinta-2 mt-0.5">
                 Hay imputaciones con el código <strong className="font-semibold text-tinta">{codigosPatrimonio}</strong> (alta de bien de uso).
               </p>

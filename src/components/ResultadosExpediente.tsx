@@ -216,6 +216,8 @@ export function ResultadosExpediente({
   const v14 = delExpediente.find(v => v.id === 'V14');
   const v16 = delExpediente.find(v => v.id === 'V16');
   const otras = delExpediente.filter(v => v.id !== 'V14' && v.id !== 'V16');
+  // El lector avisa que el expediente no trae el Balance de Inversion (FF 64 Compras).
+  const sinBalance = !!v14 && /NO SE ENCONTRO EL BALANCE|FALTA EL BALANCE/i.test(v14.observaciones || '');
 
   return (
     <div className="@container">
@@ -266,9 +268,14 @@ export function ResultadosExpediente({
       )}
 
       {/* Avisos que piden una accion */}
-      {(pagosPatrimonio.length > 0 || pagos226.length > 0
+      {(sinBalance || pagosPatrimonio.length > 0 || pagos226.length > 0
         || (payments.length === 0 && !!result?.totalAmount && result.totalAmount > 0)) && (
         <div className="mt-4 flex flex-col gap-3">
+          {sinBalance && (
+            <Aviso estado={v14?.estado === 'ok' ? 'revisar' : v14!.estado} titulo="No se encontró el Balance de Inversión">
+              <p className="text-sm text-tinta-2 mt-0.5">{v14?.observaciones}</p>
+            </Aviso>
+          )}
           {payments.length === 0 && !!result?.totalAmount && result.totalAmount > 0 && (
             <Aviso estado="revisar" titulo="La IA detectó el expediente pero no pudo analizar los pagos">
               <p className="text-sm text-tinta-2 mt-0.5">

@@ -44,6 +44,7 @@ import {
   BookText
 } from 'lucide-react';
 import { PlanillaControlFF } from './components/PlanillaControlFF';
+import { VentanaFlotante } from './components/VentanaFlotante';
 import { ResultadosExpediente } from './components/ResultadosExpediente';
 import { ExpedientesLector } from './components/ExpedientesLector';
 import { BuscadorGlobal, type EntradaHistorial } from './components/BuscadorGlobal';
@@ -524,6 +525,7 @@ export default function App() {
     showNotification('Autorización agregada', 'El auditor la tendrá en cuenta en las próximas auditorías.', 'success');
   };
   const [planillasOpen, setPlanillasOpen] = useState(false);
+  const [planillaFlotante, setPlanillaFlotante] = useState(false);
   const [auditarOpen, setAuditarOpen] = useState(true);
   useEffect(() => { if (activeTab === 'Revisiva' || activeTab === 'Planilla') setPlanillasOpen(true); }, [activeTab]);
   useEffect(() => { if (activeTab === 'Dashboard' || activeTab === 'Rapida') setAuditarOpen(true); }, [activeTab]);
@@ -1660,8 +1662,15 @@ export default function App() {
 
           {activeTab === 'Lector' && (
             <ExpedientesLector
-              onPlanillaControl={(datos) => { setPlanillaInitialData(datos); setPlanillasOpen(true); setActiveTab('Planilla'); }}
+              onPlanillaControl={(datos) => { setPlanillaInitialData(datos); setPlanillaFlotante(true); }}
             />
+          )}
+
+          {/* Planilla de control flotante: se mueve y deja ver los pagos auditados */}
+          {planillaFlotante && activeTab === 'Lector' && (
+            <VentanaFlotante titulo="Planilla de control" onCerrar={() => setPlanillaFlotante(false)}>
+              <PlanillaControlFF initialData={planillaInitialData} />
+            </VentanaFlotante>
           )}
 
           {activeTab === 'Matriculador' && <Matriculador />}

@@ -135,7 +135,7 @@ export const AUTORIZACIONES_POR_CODIGO: AutorizacionCodigo[] = [
     concepto: 'Requiere autorización específica del responsable del área',
     tipo: 'fijo',
     firmantes: ['Sergio Cenci', 'Gustavo Fernández'],
-    nota: 'Basta con la firma de cualquiera de los dos.',
+    nota: 'Basta con la firma de cualquiera de los dos. El 609 lo usan solo las sucursales, que absorben el internet de sus agencias: en el fondo de una agencia se observa (V3).',
   },
 ];
 

@@ -39,8 +39,18 @@ export function safeText(val: unknown): string {
   return String(val);
 }
 
-/** Codigos de gasto del pago: los que el lector escribe como 'Codigo NNN' en
- * V3 (o los ya separados en payment.codigos). Un numero de la descripcion del
+/** Codigos de gasto que nombra el texto de V3 del lector: 'PIMyS 401, 418 -
+ * Libro Diario 401' y '202 en el Libro Diario' (aviso de Patrimonio); en los
+ * bloques exportados antes del 18/12/2026, 'Codigo 401 - Repuestos ...'. */
+export function codigosDeTexto(texto: string): string[] {
+  const cods: string[] = [];
+  const patron = /(?:C[oó]digo|PIMyS|Libro Diario) (\d{3}(?:(?:, | y | o )\d{3})*)\b|\b(\d{3}) en el (?:PIMyS|Libro Diario)/g;
+  for (const m of texto.matchAll(patron)) cods.push(...(m[1] ? m[1].split(/\D+/) : [m[2]]));
+  return [...new Set(cods)];
+}
+
+/** Codigos de gasto del pago: los que el lector nombra en V3 (ver
+ * codigosDeTexto) o los ya separados en payment.codigos. Un numero de la descripcion del
  * renglon ('PINZA UNIVERSAL 200', FF 251 Massin) no es un codigo. Sin ese
  * formato (auditoria rapida), se busca el codigo en el texto como antes. */
 export function pagoTieneCodigo(
@@ -50,7 +60,7 @@ export function pagoTieneCodigo(
   if (payment?.codigos?.length) return payment.codigos.includes(code);
   const v3 = payment?.validations?.find(val => val?.id === 'v3');
   if (!v3?.observations) return false;
-  const rotulados = [...v3.observations.matchAll(/C[oó]digo (\d{3})\b/g)].map(m => m[1]);
+  const rotulados = codigosDeTexto(v3.observations);
   if (rotulados.length) return rotulados.includes(code);
   return hasAccountingCode(v3.observations, code);
 }

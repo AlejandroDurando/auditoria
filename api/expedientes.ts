@@ -192,6 +192,16 @@ function leerResumen(bloque: Fila[]) {
   return { montoAsignado, saldoBanco, totales, importes };
 }
 
+/** Codigos de gasto que nombra el texto de V3: 'PIMyS 401, 418 - Libro Diario
+ *  401' y '202 en el Libro Diario' (aviso de Patrimonio); en los bloques
+ *  exportados antes del 18/12/2026, 'Codigo 401 - Repuestos ...'. */
+export function codigosDeTexto(texto: string): string[] {
+  const cods: string[] = [];
+  const patron = /(?:C[oó]digo|PIMyS|Libro Diario) (\d{3}(?:(?:, | y | o )\d{3})*)\b|\b(\d{3}) en el (?:PIMyS|Libro Diario)/g;
+  for (const m of texto.matchAll(patron)) cods.push(...(m[1] ? m[1].split(/\D+/) : [m[2]]));
+  return [...new Set(cods)];
+}
+
 /** 'El balance cuadra: $4.500.000,00 - $3.925.117,25 = $574.882,75 (declarado: $574.882,75)' */
 function cuentaV14(detalle: string) {
   const m = detalle.match(/(\$[\d.,]+)\s*-\s*(\$[\d.,]+)\s*=\s*(-?\$[\d.,]+)/);
@@ -262,8 +272,8 @@ export function convertirExpediente(region: string, hoja: string, clave: string,
     }
     // Codigos de gasto del PIMyS, para mostrarlos junto al numero.
     if (id === 'V3' && pagos.length) {
-      const cods = [...v.observations.matchAll(/C[oó]digo (\d{3})\b/g)].map(m => m[1]);
-      if (cods.length) pagos[pagos.length - 1].codigos = [...new Set(cods)];
+      const cods = codigosDeTexto(v.observations);
+      if (cods.length) pagos[pagos.length - 1].codigos = cods;
     }
     if (VALIDACIONES_EXPEDIENTE.has(id)) deExpediente[id] = v;
     else if (pagos.length) pagos[pagos.length - 1].validations.push(v);
@@ -274,7 +284,9 @@ export function convertirExpediente(region: string, hoja: string, clave: string,
   for (const p of pagos) {
     if (Number.isFinite(p.amount)) continue;
     const v6 = p.validations.find(v => v.id === 'v6');
-    const m = v6?.observations.match(/Importe:?\s*(\$\s?[\d.,]+)/);
+    // Texto nuevo: '$70.500,01 = SAP.' o 'IMPORTE DISTINTO: Factura $70.500,01 - SAP ...';
+    // el de antes, 'Importe: $70.500,01 ...'.
+    const m = v6?.observations.match(/(?:Importe:?\s*|^|: Factura |: Nota )(\$\s?[\d.,]*\d)/);
     const n = m ? pesos(m[1]) : undefined;
     if (n !== undefined) p.amount = n;
   }

@@ -111,6 +111,8 @@ const obs = (p: PaymentData, id: string) =>
  *  la lista de los que podrian autorizar ('requiere ... o Fabio Ingaramo o ...'). */
 const firmantes = (p: PaymentData) => [
   ...[...obs(p, 'v4').matchAll(/(?:Aprobador\s*\d*|Responsable FF|Solicitante):\s*([^|·]+)/gi)].map(m => m[1].trim()),
+  // 'Aprueba X y Z · Responsable FF W.' (texto del 18/12/2026 en adelante).
+  ...[...obs(p, 'v4').matchAll(/(?:Aprueba|Responsable FF) ([^·.:|]+)/g)].map(m => m[1].trim()),
   obs(p, 'v11').split(':')[0],
 ].filter(Boolean).join(' · ');
 

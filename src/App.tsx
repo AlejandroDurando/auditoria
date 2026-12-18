@@ -49,6 +49,7 @@ import { ResultadosExpediente } from './components/ResultadosExpediente';
 import { ExpedientesLector } from './components/ExpedientesLector';
 import { BuscadorGlobal, type EntradaHistorial } from './components/BuscadorGlobal';
 import { GuiaTelefonica } from './components/GuiaTelefonica';
+import { ImpuestosLey } from './components/ImpuestosLey';
 import { irA, useRuta } from './lib/navegacion';
 import { useExpedientesLector } from './lib/expedientesLector';
 import { estadoGeneral } from './lib/hallazgos';
@@ -426,20 +427,20 @@ function RapidaTab({ selectedModel, setSelectedModel, showNotification, saveToHi
 const SECCION_DE_TAB: Record<string, string> = {
   Dashboard: 'dashboard', Historial: 'historial', Lector: 'lector', Revisiva: 'revisiva',
   Planilla: 'planilla', Rapida: 'rapida', 'Códigos': 'codigos', Matriculador: 'matriculador',
-  Autorizaciones: 'autorizaciones', Normativa: 'normativa', Guia: 'guia',
+  Autorizaciones: 'autorizaciones', Normativa: 'normativa', Guia: 'guia', Impuestos: 'impuestos',
 };
 const TAB_DE_SECCION: Record<string, string> = Object.fromEntries(
   Object.entries(SECCION_DE_TAB).map(([tab, seccion]) => [seccion, tab]));
 const NOMBRE_DE_TAB: Record<string, string> = {
   Lector: 'Expedientes auditados', Dashboard: 'Expediente completo', Rapida: 'Auditoría rápida',
   Revisiva: 'Planilla revisiva', Planilla: 'Planilla control', Autorizaciones: 'Autorizaciones PIMyS',
-  Guia: 'Guía telefónica',
+  Guia: 'Guía telefónica', Impuestos: 'Impuestos de ley',
 };
 // Grupo del menu al que pertenece cada seccion: primer tramo de la ruta.
 const GRUPO_DE_TAB: Record<string, string> = {
   Dashboard: 'Auditar expediente', Rapida: 'Auditar expediente',
   Revisiva: 'Planillas', Planilla: 'Planillas',
-  'Códigos': 'Consulta', Matriculador: 'Consulta', Guia: 'Consulta', Autorizaciones: 'Consulta', Normativa: 'Consulta',
+  'Códigos': 'Consulta', Matriculador: 'Consulta', Guia: 'Consulta', Impuestos: 'Consulta', Autorizaciones: 'Consulta', Normativa: 'Consulta',
 };
 
 export default function App() {
@@ -1425,6 +1426,7 @@ export default function App() {
           <SidebarItem icon={Hash} label="Códigos" active={activeTab === 'Códigos'} onClick={() => setActiveTab('Códigos')} />
           <SidebarItem icon={PackageSearch} label="Matriculador" active={activeTab === 'Matriculador'} onClick={() => setActiveTab('Matriculador')} />
           <SidebarItem icon={BookUser} label="Guía telefónica" active={activeTab === 'Guia'} onClick={() => setActiveTab('Guia')} />
+          <SidebarItem icon={Landmark} label="Impuestos de ley" active={activeTab === 'Impuestos'} onClick={() => setActiveTab('Impuestos')} />
           <SidebarItem icon={Stamp} label="Autorizaciones PIMyS" active={activeTab === 'Autorizaciones'} onClick={() => setActiveTab('Autorizaciones')} />
           <SidebarItem icon={BookText} label="Normativa" active={activeTab === 'Normativa'} onClick={() => setActiveTab('Normativa')} />
         </nav>
@@ -1676,6 +1678,7 @@ export default function App() {
           {activeTab === 'Matriculador' && <Matriculador />}
 
           {activeTab === 'Guia' && <GuiaTelefonica />}
+          {activeTab === 'Impuestos' && <ImpuestosLey />}
 
           {activeTab === 'Historial' && (
             <div>

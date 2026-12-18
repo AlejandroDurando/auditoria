@@ -34,7 +34,7 @@ function aBase64(buffer: ArrayBuffer): string {
 
 // Visor del PDF guardado en R2: la API devuelve una URL firmada que vence en
 // minutos y el PDF se descarga directo del bucket.
-function VisorPdf({ archivo, clave, onCerrar, ancho, onAncho, pagina, validacion }: {
+export function VisorPdf({ archivo, clave, onCerrar, ancho, onAncho, pagina, validacion }: {
   archivo: ArchivoPdf; clave: string; onCerrar: () => void; ancho: number; onAncho: (px: number) => void;
   pagina?: { n: number; vez: number };
   /** Validacion cuyo ojo abrio el PDF ('v1'): se resaltan sus datos. */

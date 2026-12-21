@@ -17,6 +17,7 @@
 // GET /api/expedientes?catalogo=1 -> catalogo de matriculas (Matriculador)
 // GET /api/expedientes?catalogo=guia -> guia telefonica interna
 // GET /api/expedientes?catalogo=impuestos -> notas de debito del banco (Impuestos de ley)
+// GET /api/expedientes?catalogo=viaticos -> ordenes de comision auditadas (Viaticos)
 // POST /api/expedientes?comentario  {expediente, pimys, texto, autor} -> { comentarios } del pago
 // POST /api/expedientes?comentario  {expediente, pimys, borrar: <id>}  -> idem, sin ese comentario
 //
@@ -649,6 +650,7 @@ const CATALOGOS: Record<string, { clave: string; nombre: string; comando: string
   matriculas: { clave: 'catalogo/matriculas.json', nombre: 'el catálogo de matrículas', comando: 'python3 matriculas.py' },
   guia: { clave: 'catalogo/guia.json', nombre: 'la guía telefónica', comando: 'python3 guia.py' },
   impuestos: { clave: 'catalogo/impuestos.json', nombre: 'el catálogo de notas del banco', comando: 'python3 impuestos_ley.py' },
+  viaticos: { clave: 'catalogo/viaticos.json', nombre: 'el catálogo de viáticos', comando: 'python3 viaticos.py' },
 };
 
 async function leerCatalogo(nombre: string): Promise<{ estado: number; cuerpo: string }> {

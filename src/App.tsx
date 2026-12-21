@@ -14,6 +14,7 @@ import {
   ShieldCheck,
   Building2,
   Landmark,
+  Route,
   Trash2,
   Plus,
   Sparkles,
@@ -50,6 +51,7 @@ import { ExpedientesLector } from './components/ExpedientesLector';
 import { BuscadorGlobal, type EntradaHistorial } from './components/BuscadorGlobal';
 import { GuiaTelefonica } from './components/GuiaTelefonica';
 import { ImpuestosLey } from './components/ImpuestosLey';
+import { Viaticos } from './components/Viaticos';
 import { irA, useRuta } from './lib/navegacion';
 import { useExpedientesLector } from './lib/expedientesLector';
 import { estadoGeneral } from './lib/hallazgos';
@@ -427,14 +429,14 @@ function RapidaTab({ selectedModel, setSelectedModel, showNotification, saveToHi
 const SECCION_DE_TAB: Record<string, string> = {
   Dashboard: 'dashboard', Historial: 'historial', Lector: 'lector', Revisiva: 'revisiva',
   Planilla: 'planilla', Rapida: 'rapida', 'Códigos': 'codigos', Matriculador: 'matriculador',
-  Autorizaciones: 'autorizaciones', Normativa: 'normativa', Guia: 'guia', Impuestos: 'impuestos',
+  Autorizaciones: 'autorizaciones', Normativa: 'normativa', Guia: 'guia', Impuestos: 'impuestos', Viaticos: 'viaticos',
 };
 const TAB_DE_SECCION: Record<string, string> = Object.fromEntries(
   Object.entries(SECCION_DE_TAB).map(([tab, seccion]) => [seccion, tab]));
 const NOMBRE_DE_TAB: Record<string, string> = {
   Lector: 'Expedientes auditados', Dashboard: 'Expediente completo', Rapida: 'Auditoría rápida',
   Revisiva: 'Planilla revisiva', Planilla: 'Planilla control', Autorizaciones: 'Autorizaciones PIMyS',
-  Guia: 'Guía telefónica', Impuestos: 'Impuestos de ley',
+  Guia: 'Guía telefónica', Impuestos: 'Impuestos de ley', Viaticos: 'Viáticos',
 };
 // Grupo del menu al que pertenece cada seccion: primer tramo de la ruta.
 const GRUPO_DE_TAB: Record<string, string> = {
@@ -1422,6 +1424,8 @@ export default function App() {
             <SidebarSubItem label="Planilla control" active={activeTab === 'Planilla'} onClick={() => setActiveTab('Planilla')} />
           </SidebarGrupo>
 
+          <SidebarItem icon={Route} label="Viáticos" active={activeTab === 'Viaticos'} onClick={() => setActiveTab('Viaticos')} />
+
           <p className="px-2.5 pt-4 pb-1 text-[0.6875rem] font-medium text-tenue select-none">Consulta</p>
           <SidebarItem icon={Hash} label="Códigos" active={activeTab === 'Códigos'} onClick={() => setActiveTab('Códigos')} />
           <SidebarItem icon={PackageSearch} label="Matriculador" active={activeTab === 'Matriculador'} onClick={() => setActiveTab('Matriculador')} />
@@ -1679,6 +1683,7 @@ export default function App() {
 
           {activeTab === 'Guia' && <GuiaTelefonica />}
           {activeTab === 'Impuestos' && <ImpuestosLey />}
+          {activeTab === 'Viaticos' && <Viaticos />}
 
           {activeTab === 'Historial' && (
             <div>

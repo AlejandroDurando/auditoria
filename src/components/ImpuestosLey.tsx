@@ -4,44 +4,33 @@ import { cn, formatCurrency } from '../lib/utils';
 import { ClaveAcceso } from './ClaveAcceso';
 import { fijarClave, useExpedientesLector } from '../lib/expedientesLector';
 import {
-  cargarImpuestos, estadoDeNota, imputadoEnPimys, mesCorto, mesLargo, mesesExigibles, notasPorMes, useImpuestos,
-  type EstadoNota, type Fondo, type Nota,
+  cargarImpuestos, impuestoDe, mesCorto, mesLargo, mesesExigibles, notasPorMes, useImpuestos,
+  type Fondo, type Nota,
 } from '../lib/impuestos';
 import { VisorPdf } from './ExpedientesLector';
-import { BandaError, Encabezado, EstadoBadge, Panel, Pestanas, Punto, TituloSeccion, Vacio, boton } from './ui';
+import { BandaError, Encabezado, Panel, Pestanas, TituloSeccion, Vacio, boton } from './ui';
 
 // Impuestos de ley (pedido del usuario 16/12/2026): las notas de debito del
 // banco de cada fondo, mes por mes. Un cuadro por region (sucursal): una fila
-// por fondo y una columna por mes; la celda dice si la nota esta rendida y un
-// clic muestra lo que debito el banco contra lo que imputo el PIMyS, con el
-// ojo al PIMyS y a la nota. Todos los fondos tienen que rendirla todos los
-// meses: un mes sin nota es un faltante (a veces la rinden al mes siguiente,
-// junto con la de ese mes: por eso se cuenta por mes de la nota).
+// por fondo y una columna por mes con el impuesto Ley 25.413 que debito el
+// banco, y sus totales; un clic muestra los renglones de la nota y el ojo la
+// abre. No se compara con el PIMyS (usuario 23/12/2026; eso lo hace V6 en cada
+// expediente). Un mes sin nota es un faltante (a veces la rinden al mes
+// siguiente, junto con la de ese mes: por eso se cuenta por mes de la nota).
 
 const REGIONES = ['Rafaela', 'Sucursal Noroeste', 'Sucursal Oeste', 'Sucursal Reconquista'] as const;
 type Region = typeof REGIONES[number];
 
 const pesos = (v: number | null | undefined) => (typeof v === 'number' ? formatCurrency(v) : '—');
-const iguales = (a: number | null, b: number | null) =>
-  typeof a === 'number' && typeof b === 'number' ? Math.abs(a - b) <= 0.01 : null;
-const PEOR: Record<EstadoNota, number> = { ok: 0, revisar: 1, error: 2 };
-const peor = (notas: Nota[]): EstadoNota =>
-  notas.map(estadoDeNota).sort((a, b) => PEOR[b] - PEOR[a])[0] || 'revisar';
+/** Importe sin el signo: el cuadro tiene una columna por mes. */
+const numero = (v: number) => v.toLocaleString('es-AR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const sumar = (valores: (number | null)[]) => valores.reduce<number>((a, v) => a + (v ?? 0), 0);
 
-/** Renglon 'banco contra PIMyS' del detalle. */
-function Comparacion({ rotulo, banco, pimys, nota }: {
-  rotulo: string; banco: number | null; pimys?: number | null; nota?: string;
-}) {
-  const igual = pimys === undefined ? null : iguales(banco, pimys ?? null);
+function Linea({ rotulo, importe, fuerte }: { rotulo: string; importe: number | null; fuerte?: boolean; key?: React.Key }) {
   return (
-    <div className="grid grid-cols-[minmax(0,1fr)_7.5rem_7.5rem_4.5rem] items-center gap-x-3 min-h-8 px-3.5 border-b border-linea-suave last:border-b-0 text-sm">
-      <span className="min-w-0 text-tinta-2">{rotulo}{nota && <span className="ml-1.5 text-xs text-tenue">{nota}</span>}</span>
-      <span className="text-right font-mono text-tinta cifras">{pesos(banco)}</span>
-      <span className="text-right font-mono text-tinta cifras">{pimys === undefined ? '' : pesos(pimys)}</span>
-      <span className="justify-self-end">
-        {igual === true && <EstadoBadge estado="ok">Igual</EstadoBadge>}
-        {igual === false && <EstadoBadge estado="error">Distinto</EstadoBadge>}
-      </span>
+    <div className="flex items-center justify-between gap-x-3 min-h-8 px-3.5 border-b border-linea-suave last:border-b-0 text-sm">
+      <span className={cn('min-w-0', fuerte ? 'font-medium text-tinta' : 'text-tinta-2')}>{rotulo}</span>
+      <span className={cn('font-mono text-tinta cifras', fuerte && 'font-medium')}>{pesos(importe)}</span>
     </div>
   );
 }
@@ -50,13 +39,8 @@ function DetalleNota({ nota, fondo, onVer }: {
   nota: Nota; fondo?: Fondo; onVer: (carpeta: string, archivo: string, hoja: number | null) => void;
   key?: React.Key;
 }) {
-  const pimys = imputadoEnPimys(nota);
-  const porConcepto = pimys.c002 !== null || pimys.c003 !== null;
-  const estado = estadoDeNota(nota);
-  const bancoSinIva = Math.round(((nota.impuesto || 0) + (nota.comisiones || 0)) * 100) / 100;
-  const sinPimys = nota.pagos.length > 0 && nota.pagos.every(p => p.sin_pimys);
-  const otrosCodigos = [...new Set(nota.pagos.flatMap(p => p.otros_codigos || []))];
-  const textoV6 = [...new Set(nota.pagos.map(p => p.v6_texto).filter(Boolean))] as string[];
+  // La misma nota puede estar en dos pagos del mismo PDF: un solo ojo por archivo.
+  const archivos = nota.pagos.filter((p, i, t) => p.archivo && t.findIndex(q => q.archivo === p.archivo) === i);
   return (
     <Panel className="mt-3">
       <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 px-3.5 py-2.5 border-b border-linea">
@@ -65,64 +49,31 @@ function DetalleNota({ nota, fondo, onVer }: {
             {fondo?.nombre || 'Fondo sin identificar'} · {nota.mes ? mesLargo(nota.mes) : nota.mes_texto || 'mes ilegible'}
           </p>
           <p className="text-xs text-tenue">
-            Nota de débito N° {nota.numero || '—'} · rendida en {nota.carpeta}
+            Nota de débito N° {nota.numero || '—'} · {nota.pagos.length ? `rendida en ${nota.carpeta}` : nota.carpeta}
             {nota.debil && ' · renglones leídos por OCR en una sola pasada'}
-            {sinPimys && ' · sin PIMyS: la nota hace de PIMyS'}
-            {otrosCodigos.length > 0 && ` · el pago trae otro PIMyS (${otrosCodigos.join(', ')}) que no se separa acá`}
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          <EstadoBadge estado={estado} />
-          {nota.pagos.map(p => (
-            <React.Fragment key={p.pimys + p.archivo}>
-              {p.hoja_pimys && (
-                <button type="button" className={boton.secundario} onClick={() => onVer(nota.carpeta, p.archivo, p.hoja_pimys)}
-                  title="Abrir el PDF en el PIMyS">
-                  <Eye className="w-3.5 h-3.5" aria-hidden="true" />
-                  PIMyS {p.pimys}
-                </button>
-              )}
-              <button type="button" className={boton.secundario} onClick={() => onVer(nota.carpeta, p.archivo, p.hoja_nota)}
-                title="Abrir el PDF en la nota del banco">
-                <Eye className="w-3.5 h-3.5" aria-hidden="true" />
-                Nota del banco
-              </button>
-            </React.Fragment>
+          {archivos.map(p => (
+            <button key={p.archivo} type="button" className={boton.secundario} onClick={() => onVer(nota.carpeta, p.archivo, p.hoja_nota)}
+              title="Abrir el PDF en la nota del banco">
+              <Eye className="w-3.5 h-3.5" aria-hidden="true" />
+              Nota del banco
+            </button>
           ))}
         </div>
       </div>
 
-      <div className="grid grid-cols-[minmax(0,1fr)_7.5rem_7.5rem_4.5rem] gap-x-3 px-3.5 h-8 items-center border-b border-linea text-xs text-tenue">
-        <span>Concepto</span>
-        <span className="text-right">Banco</span>
-        <span className="text-right">PIMyS</span>
-        <span />
-      </div>
-      {porConcepto ? (
-        <>
-          <Comparacion rotulo="Impuesto Ley 25.413" nota="código 003" banco={nota.impuesto} pimys={pimys.c003} />
-          <Comparacion rotulo="Gastos y comisiones" nota="código 002" banco={nota.comisiones} pimys={pimys.c002} />
-        </>
-      ) : (
-        <>
-          <Comparacion rotulo="Impuesto Ley 25.413" nota="código 003" banco={nota.impuesto} />
-          <Comparacion rotulo="Gastos y comisiones" nota="código 002" banco={nota.comisiones} />
-          <Comparacion rotulo="Impuesto y comisiones" nota="el PIMyS no separa los códigos" banco={bancoSinIva} pimys={pimys.total} />
-        </>
-      )}
-      <Comparacion rotulo="IVA" nota="no va en el PIMyS" banco={nota.iva} />
-      <Comparacion rotulo="Total debitado" banco={nota.total} />
+      <Linea rotulo="Impuesto Ley 25.413" importe={nota.impuesto} fuerte />
+      <Linea rotulo="Gastos y comisiones" importe={nota.comisiones} />
+      <Linea rotulo="IVA" importe={nota.iva} />
+      {nota.otros.map((o, i) => <Linea key={i} rotulo={`${o.codigo} ${o.concepto}`} importe={o.importe} />)}
+      <Linea rotulo="Total debitado" importe={nota.total} />
 
-      {(nota.otros.length > 0 || nota.creditos) && (
-        <div className="px-3.5 py-2 border-t border-linea bg-aviso-fondo text-sm text-aviso-tinta">
-          {nota.otros.length > 0 && (
-            <p>
-              Conceptos sin código conocido, comparar con el PIMyS:{' '}
-              {nota.otros.map(o => `${o.codigo} ${o.concepto} ${pesos(o.importe)}`).join(' · ')}
-            </p>
-          )}
-          {nota.creditos && <p>La nota trae un renglón que devuelve plata (contranota): revisar si hay una nota de crédito aparte.</p>}
-        </div>
+      {nota.creditos && (
+        <p className="px-3.5 py-2 border-t border-linea bg-aviso-fondo text-sm text-aviso-tinta">
+          La nota trae un renglón que devuelve plata (contranota).
+        </p>
       )}
 
       <div className="px-3.5 py-2.5 border-t border-linea">
@@ -136,9 +87,6 @@ function DetalleNota({ nota, fondo, onVer }: {
             </li>
           ))}
         </ul>
-        {textoV6.length > 0 && (
-          <p className="mt-2 text-xs text-tenue">Lector (V6): {textoV6.join(' · ')}</p>
-        )}
       </div>
     </Panel>
   );
@@ -178,7 +126,7 @@ export function ImpuestosLey() {
   }
 
   const anio = meses[0]?.slice(0, 4);
-  const columnas = `minmax(9rem,1.4fr) repeat(${Math.max(meses.length, 1)}, minmax(3.25rem,1fr)) 3.5rem`;
+  const columnas = `8.25rem repeat(${Math.max(meses.length, 1)}, minmax(4.5rem,1fr)) 5.25rem 2.5rem`;
   const notasElegidas = elegida ? filas.find(f => f.fondo.id === elegida.fondo)?.notas.get(elegida.mes) || [] : [];
   const sinFondo = (catalogo?.notas || []).filter(n => !n.fondo || !n.mes);
 
@@ -187,8 +135,8 @@ export function ImpuestosLey() {
       <Encabezado
         titulo="Impuestos de ley"
         detalle={catalogo
-          ? `Notas de débito del banco: ${catalogo.notas.length} ${catalogo.notas.length === 1 ? 'nota' : 'notas'} en ${catalogo.expedientes.length} expedientes auditados · faltantes desde ${mesLargo(catalogo.desde)}`
-          : 'Notas de débito del banco de cada fondo, mes por mes'}
+          ? `Impuesto Ley 25.413 debitado por el banco: ${catalogo.notas.length} ${catalogo.notas.length === 1 ? 'nota' : 'notas'} en ${catalogo.expedientes.length} expedientes auditados · faltantes desde ${mesLargo(catalogo.desde)}`
+          : 'Impuesto Ley 25.413 de cada fondo, mes por mes'}
         acciones={
           <button type="button" onClick={() => cargarImpuestos(true)} disabled={cargando} className={boton.secundario} title="Volver a leer las notas">
             {cargando ? <Loader2 className="w-3.5 h-3.5 animate-spin" aria-hidden="true" /> : <RefreshCw className="w-3.5 h-3.5" aria-hidden="true" />}
@@ -212,26 +160,27 @@ export function ImpuestosLey() {
           <Vacio>{cargando ? 'Leyendo las notas del banco…' : 'Todavía no hay notas del banco cargadas.'}</Vacio>
         ) : (
           <div className="overflow-x-auto">
-            <div className="min-w-[46rem]">
-              <div className="grid items-center gap-x-1 h-8 px-3.5 border-b border-linea text-xs text-tenue" style={{ gridTemplateColumns: columnas }}>
-                <span>Fondo</span>
-                {meses.map(m => <span key={m} className="text-center">{mesCorto(m, anio)}</span>)}
+            <div className="min-w-max">
+              <div className="grid items-center h-8 px-3.5 border-b border-linea text-xs text-tenue" style={{ gridTemplateColumns: columnas }}>
+                <span className="sticky left-0 z-10 bg-superficie">Fondo</span>
+                {meses.map(m => <span key={m} className="pr-1 text-right">{mesCorto(m, anio)}</span>)}
+                <span className="text-right">Total</span>
                 <span className="text-right">Faltan</span>
               </div>
               {filas.map(({ fondo, notas }) => {
                 const faltan = [...exigibles].filter(m => !notas.has(m)).length;
                 return (
-                  <div key={fondo.id} className="grid items-center gap-x-1 min-h-9 px-3.5 border-b border-linea-suave last:border-b-0 text-sm" style={{ gridTemplateColumns: columnas }}>
-                    <span className="min-w-0 truncate text-tinta" title={fondo.nombre}>{fondo.nombre}</span>
+                  <div key={fondo.id} className="grid items-center min-h-9 px-3.5 border-b border-linea-suave last:border-b-0 text-sm" style={{ gridTemplateColumns: columnas }}>
+                    <span className="sticky left-0 z-10 bg-superficie min-w-0 truncate text-tinta" title={fondo.nombre}>{fondo.nombre}</span>
                     {meses.map(m => {
                       const delMes = notas.get(m);
                       const activa = elegida?.fondo === fondo.id && elegida.mes === m;
                       if (!delMes) {
                         return exigibles.has(m)
-                          ? <span key={m} className="text-center text-xs font-medium text-error" title={`Falta la nota de ${mesLargo(m)}`}>Falta</span>
-                          : <span key={m} className="text-center text-xs text-tenue-2" aria-label="Todavía no corresponde">·</span>;
+                          ? <span key={m} className="pr-1 text-right text-xs font-medium text-error" title={`Falta la nota de ${mesLargo(m)}`}>Falta</span>
+                          : <span key={m} className="pr-1 text-right text-xs text-tenue-2" aria-label="Todavía no corresponde">·</span>;
                       }
-                      const estado = peor(delMes);
+                      const importe = impuestoDe(delMes);
                       return (
                         <button
                           key={m}
@@ -240,26 +189,30 @@ export function ImpuestosLey() {
                           onClick={() => setElegida(activa ? null : { fondo: fondo.id, mes: m })}
                           title={`${mesLargo(m)}: nota ${delMes.map(n => n.numero || '—').join(', ')} (${delMes[0].carpeta})`}
                           className={cn(
-                            'h-7 inline-flex items-center justify-center gap-1 rounded-[0.375rem] border text-xs cursor-pointer transition-colors',
-                            activa ? 'border-tinta bg-realce text-tinta' : 'border-transparent hover:bg-realce text-tinta-2',
+                            'h-7 pr-[3px] text-right font-mono cifras rounded-[0.375rem] border text-[0.6875rem] cursor-pointer transition-colors',
+                            activa ? 'border-tinta bg-realce text-tinta' : 'border-transparent hover:bg-realce text-tinta',
                           )}
                         >
-                          <Punto estado={estado} />
-                          {delMes.length > 1 ? delMes.length : 'Está'}
+                          {importe === null ? 'Sin leer' : numero(importe)}
                         </button>
                       );
                     })}
+                    <span className="text-right font-mono text-[0.6875rem] font-medium text-tinta cifras">{numero(sumar([...notas.values()].map(impuestoDe)))}</span>
                     <span className={cn('text-right font-mono text-xs cifras', faltan ? 'text-error font-medium' : 'text-tenue')}>{faltan}</span>
                   </div>
                 );
               })}
               {filas.length > 0 && (
-                <div className="grid items-center gap-x-1 h-8 px-3.5 border-t border-linea bg-hundida text-xs text-tenue" style={{ gridTemplateColumns: columnas }}>
-                  <span>Faltan en el mes</span>
-                  {meses.map(m => {
-                    const n = exigibles.has(m) ? filas.filter(f => !f.notas.has(m)).length : 0;
-                    return <span key={m} className={cn('text-center font-mono cifras', n > 0 && 'text-error font-medium')}>{exigibles.has(m) ? n : ''}</span>;
-                  })}
+                <div className="grid items-center h-8 px-3.5 border-t border-linea bg-hundida text-xs text-tenue" style={{ gridTemplateColumns: columnas }}>
+                  <span className="sticky left-0 z-10 bg-hundida">Total del mes</span>
+                  {meses.map(m => (
+                    <span key={m} className="pr-1 text-right font-mono text-[0.6875rem] text-tinta cifras">
+                      {numero(sumar(filas.map(f => impuestoDe(f.notas.get(m) || []))))}
+                    </span>
+                  ))}
+                  <span className="text-right font-mono text-[0.6875rem] font-medium text-tinta cifras">
+                    {numero(sumar(filas.flatMap(f => [...f.notas.values()].map(impuestoDe))))}
+                  </span>
                   <span className="text-right font-mono cifras text-tinta">{faltantesDe(region)}</span>
                 </div>
               )}
@@ -269,7 +222,7 @@ export function ImpuestosLey() {
       </Panel>
       {catalogo && (
         <p className="mt-2 text-xs text-tenue">
-          «Falta» = ningún expediente auditado trae la nota de ese mes. Lo anterior a Timbó está en papel y todavía no se cargó.
+          Importes en pesos, solo el impuesto (sin comisiones ni IVA). «Falta» = no está la nota de ese mes; los totales no la incluyen.
         </p>
       )}
 

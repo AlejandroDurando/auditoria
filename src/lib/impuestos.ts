@@ -3,9 +3,9 @@ import { guardarClave, leerClave } from '../components/ClaveAcceso';
 
 // Impuestos de ley: notas de debito del banco (gastos y comisiones 002,
 // impuesto Ley 25.413 003) de cada fondo, por mes. El catalogo lo arma el
-// lector (impuestos_ley.py) con los expedientes auditados y lo sube a R2; la
-// API lo devuelve con la clave de acceso. La comparacion la hace el lector
-// (V6): aca se muestra.
+// lector (impuestos_ley.py) con los expedientes auditados y las notas en papel; la
+// API lo devuelve con la clave de acceso. Aca se muestra el importe
+// de cada mes; la comparacion con el PIMyS la hace el lector (V6).
 
 export interface Renglon { codigo: string; concepto: string; importe: number }
 
@@ -124,32 +124,10 @@ export function mesesExigibles(desde: string, hoy = new Date()): string[] {
   return meses;
 }
 
-// ─── Estado de una nota ───────────────────────────────────────────────────────
-
-export type EstadoNota = 'ok' | 'revisar' | 'error';
-
-/** El peor estado de V6 de sus pagos (lo decide el lector). Un concepto sin
- *  codigo conocido o una contranota quedan, como minimo, para revisar. */
-export function estadoDeNota(nota: Nota): EstadoNota {
-  const v6 = nota.pagos.map(p => p.v6);
-  if (v6.includes('ERROR')) return 'error';
-  if (v6.includes('REVISAR') || v6.includes(null) || !nota.pagos.length) return 'revisar';
-  if (nota.otros.length || nota.creditos || !nota.mes) return 'revisar';
-  return 'ok';
-}
-
-const suma = (valores: (number | null)[]) => {
-  const leidos = valores.filter((v): v is number => typeof v === 'number');
+/** Impuesto Ley 25.413 de las notas de un mes; null si no se leyo en ninguna. */
+export function impuestoDe(notas: Nota[]): number | null {
+  const leidos = notas.map(n => n.impuesto).filter((v): v is number => typeof v === 'number');
   return leidos.length ? Math.round(leidos.reduce((a, b) => a + b, 0) * 100) / 100 : null;
-};
-
-/** Lo que el PIMyS (o los PIMyS) de la nota imputo al 002, al 003 y en total. */
-export function imputadoEnPimys(nota: Nota) {
-  return {
-    c002: suma(nota.pagos.map(p => p.pimys_002)),
-    c003: suma(nota.pagos.map(p => p.pimys_003)),
-    total: suma(nota.pagos.map(p => p.pimys_total)),
-  };
 }
 
 /** Notas de un fondo por mes ('2026-11' -> notas; puede haber mas de una). */

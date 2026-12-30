@@ -7,13 +7,11 @@ import { buscarEnGuia, cargarGuia, tokensDe, tramosResaltados, useGuia, type Con
 import { irA, useRuta } from '../lib/navegacion';
 import { BandaError, Encabezado, Panel, Pestanas, Vacio, boton, campo } from './ui';
 
-// Guia telefonica: un listado (Sector / Agente / Interno / Directo), como la
-// guia original, con la cabecera fija y el buscador arriba.
+// Guia telefonica: un listado (Sector / Agente / Interno / Directo / Correo), con la cabecera fija y el buscador arriba.
 
 const ZONAS = ['Rafaela', 'Agencias y sucursales', 'Santa Fe'] as const;
 
-// Columnas del listado: las mismas proporciones que la guia original.
-const COLUMNAS = 'md:grid-cols-[minmax(0,35fr)_minmax(0,35fr)_minmax(0,15fr)_minmax(0,15fr)]';
+const COLUMNAS = 'md:grid-cols-[minmax(0,25fr)_minmax(0,28fr)_minmax(0,9fr)_minmax(0,14fr)_minmax(0,24fr)]';
 
 function Resaltado({ texto, tokens }: { texto: string; tokens: string[] }) {
   const tramos = tramosResaltados(texto, tokens);
@@ -29,8 +27,8 @@ function Resaltado({ texto, tokens }: { texto: string; tokens: string[] }) {
   return <>{partes}</>;
 }
 
-/** Numero que se copia con un clic. */
-function Numero({ valor, interno, tokens }: { valor: string; interno?: boolean; tokens: string[] }) {
+/** Numero o correo que se copia con un clic. */
+function Numero({ valor, interno, correo, tokens }: { valor: string; interno?: boolean; correo?: boolean; tokens: string[] }) {
   const [copiado, setCopiado] = useState(false);
   if (!valor) return null;
   return (
@@ -39,13 +37,15 @@ function Numero({ valor, interno, tokens }: { valor: string; interno?: boolean; 
       onClick={() => {
         navigator.clipboard?.writeText(valor).then(() => { setCopiado(true); setTimeout(() => setCopiado(false), 1400); }).catch(() => {});
       }}
-      title="Copiar"
+      title={correo ? `Copiar ${valor}` : 'Copiar'}
       className={cn(
-        "inline-flex items-center gap-1 rounded-[0.25rem] px-1.5 py-0.5 -mx-1.5 bg-transparent border-none cursor-pointer outline-none transition-colors hover:bg-hundida-2 whitespace-nowrap font-mono text-xs",
+        correo && "max-w-[calc(100%+0.75rem)] min-w-0",
+        "inline-flex items-center gap-1 rounded-[0.25rem] px-1.5 py-0.5 -mx-1.5 bg-transparent border-none cursor-pointer outline-none transition-colors hover:bg-hundida-2 whitespace-nowrap text-xs",
+        !correo && "font-mono",
         interno ? "font-medium text-tinta" : "text-tinta-2"
       )}
     >
-      <Resaltado texto={valor} tokens={tokens} />
+      <span className={cn(correo && "truncate")}><Resaltado texto={valor} tokens={tokens} /></span>
       {copiado && <Check className="w-3.5 h-3.5 text-acento" />}
     </button>
   );
@@ -139,7 +139,7 @@ export function GuiaTelefonica() {
           ? busqueda.aproximada
             ? `Sin coincidencias exactas: ${busqueda.resultados.length} ${busqueda.resultados.length === 1 ? 'parecido' : 'parecidos'}`
             : `${busqueda.resultados.length} ${busqueda.resultados.length === 1 ? 'resultado' : 'resultados'}`
-          : guia ? `${cuenta(zona)} contactos · un clic en un número lo copia` : 'Contactos internos'}
+          : guia ? `${cuenta(zona)} contactos · un clic en un número o correo lo copia` : 'Contactos internos'}
         acciones={
           <button type="button" onClick={() => cargarGuia(true)} disabled={cargando} className={boton.secundario} title="Volver a leer la guía">
             {cargando ? <Loader2 className="w-3.5 h-3.5 animate-spin" aria-hidden="true" /> : <RefreshCw className="w-3.5 h-3.5" aria-hidden="true" />}
@@ -191,6 +191,7 @@ export function GuiaTelefonica() {
             <div className="px-3.5 h-8 flex items-center">Agente</div>
             <div className="px-3.5 h-8 flex items-center">Interno</div>
             <div className="px-3.5 h-8 flex items-center">Directo</div>
+            <div className="px-3.5 h-8 flex items-center">Correo</div>
           </div>
 
           {!guia ? (
@@ -211,11 +212,12 @@ export function GuiaTelefonica() {
                 );
               }
               const { c } = r;
+              const correos = (c.correos || []).filter(Boolean);
               return (
                 <div
                   key={r.clave}
                   className={cn(
-                    "grid grid-cols-[minmax(0,1fr)_auto] gap-x-4 items-center border-b border-linea-suave last:border-b-0 transition-colors hover:bg-realce",
+                    "grid grid-cols-[minmax(0,1fr)_auto] gap-x-4 md:gap-x-0 items-center border-b border-linea-suave last:border-b-0 transition-colors hover:bg-realce",
                     COLUMNAS,
                   )}
                 >
@@ -248,6 +250,10 @@ export function GuiaTelefonica() {
                     <div className="md:px-3.5 md:py-2">
                       <Numero valor={c.directo} tokens={marcas} />
                     </div>
+                  </div>
+                  {/* Correo: columna propia en pantalla ancha, debajo en el celular */}
+                  <div className={cn("col-span-2 md:col-span-1 min-w-0 px-3.5 pb-2 md:py-2 flex-col items-start gap-0.5", correos.length ? "flex" : "hidden md:flex")}>
+                    {correos.map(m => <React.Fragment key={m}><Numero valor={m} correo tokens={marcas} /></React.Fragment>)}
                   </div>
                 </div>
               );

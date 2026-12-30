@@ -12,6 +12,8 @@ export interface Contacto {
   interno: string;
   directo: string;
   nota: string;
+  /** Correo de cada agente, en el mismo orden ('' = sin correo). */
+  correos?: string[];
 }
 
 export interface Guia {
@@ -108,7 +110,7 @@ export interface Coincidencia {
 function coincidir(c: Contacto, indice: number, tokens: string[], aproximado: boolean): Coincidencia | null {
   const nombres = c.agentes.map(palabrasDe);
   const sector = palabrasDe(c.sector);
-  const otros = palabrasDe(`${c.zona} ${c.nota}`);
+  const otros = palabrasDe(`${c.zona} ${c.nota} ${(c.correos || []).map(m => m.split('@')[0]).join(' ')}`);
   const numeros = [c.interno, c.directo, c.nota].map(n => n.replace(/\D/g, '')).filter(Boolean);
   const agentes = new Set<number>();
   let puntaje = 0;
